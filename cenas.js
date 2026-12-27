@@ -2,7 +2,10 @@
 export function criarCenas({ THREE, camera, state, players, bs, arena, HOMES, HZ, animar, reposicionar, legenda, aoComecar, tremor }){
   const V = (x, y, z) => new THREE.Vector3(x, y, z), suave = k => { k = Math.min(1, Math.max(0, k)); return k*k*(3 - 2*k); }, pos = V(20, 9, 0), alvo = V(0, 0, 0), foco = V(0, 0, 0);
   const curva = (...p) => new THREE.CatmullRomCurve3(p.map(q => V(...q)));
-  const olhar = (p, a, fov) => { pos.copy(p); alvo.copy(a); camera.position.copy(p); camera.lookAt(a); if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); } };
+  const olhar = (p, a, fov) => { pos.copy(p); alvo.copy(a); camera.position.copy(p); camera.lookAt(a);
+    arena.tunel(p.x < 17);                                   // visto de tras, o tunel taparia a lateral
+    const perto = Math.max(0.1, (p.x - 16.9)*1.2);            // dentro da arquibancada, corta o que ficaria na frente da lente
+    if (Math.abs(camera.fov - fov) > 0.01 || Math.abs(camera.near - perto) > 0.01){ camera.fov = fov; camera.near = perto; camera.updateProjectionMatrix(); } };
   function texto(titulo, sub, time){ if (!titulo){ legenda.classList.remove('on'); return; } legenda.textContent = ''; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = titulo; s.textContent = sub; s.style.background = time ? time.c1 : '#0f172a'; const c = new THREE.Color(time ? time.c1 : '#0f172a').convertLinearToSRGB(); s.style.color = c.r*0.3 + c.g*0.59 + c.b*0.11 > 0.6 ? '#0b1220' : '#fff'; legenda.append(b, s); legenda.classList.add('on'); }
 
   // ---------- cameras de jogo ----------
@@ -11,7 +14,7 @@ export function criarCenas({ THREE, camera, state, players, bs, arena, HOMES, HZ
     const eu = players[state.myId], k = seco ? 1 : 1 - Math.exp(-dt*3.4), v = bs.vel;
     foco.lerp(V(THREE.MathUtils.lerp(bs.pos.x, eu.pos.x, 0.3) + v.x*0.12, 0, THREE.MathUtils.lerp(bs.pos.z, eu.pos.z, 0.25) + THREE.MathUtils.clamp(v.z*0.22, -3, 3)), k);
     let p, a, f;
-    if (modo === 0){ const z = THREE.MathUtils.clamp(foco.z, -12.5, 12.5); p = V(19.6 + foco.x*0.16, 8.6, z*0.86); a = V(foco.x*0.62 - 0.9, 0.4, z); f = 27; }
+    if (modo === 0){ const z = THREE.MathUtils.clamp(foco.z, -9.5, 9.5); p = V(27.2, 12.7, z*0.94); a = V(0, 0.15, z); f = 26.5; }   // lateral, longe e com zoom: a quadra inteira na altura, so desliza com a bola
     else if (modo === 1){ p = V(eu.pos.x*0.86, 3.5, Math.min(28.5, eu.pos.z + 7.4)); a = V(THREE.MathUtils.lerp(eu.pos.x, foco.x, 0.45), 0.9, THREE.MathUtils.lerp(eu.pos.z - 5.5, foco.z - 1, 0.4)); f = 52; }
     else { p = V(foco.x*0.4, 10.4, Math.min(29.5, foco.z*0.9 + 17.2)); a = V(foco.x*0.45, 0, foco.z*0.9 - 1.2); f = 46; }
     if (tGol > 0 && autor){ p = V(THREE.MathUtils.clamp(autor.pos.x + Math.sin(autor.dir)*4.6 + 0.8, -9.4, 9.4), 1.5, THREE.MathUtils.clamp(autor.pos.z + Math.cos(autor.dir)*4.6, -18, 18)); a = V(autor.pos.x, 1.35, autor.pos.z); f = 38; }

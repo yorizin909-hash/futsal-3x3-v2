@@ -125,6 +125,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
   const digit = ruido(256, 5, 6, 88), vidro = new THREE.MeshStandardMaterial({ color: 0xc8dbe6, transparent: true, opacity: 0.16, metalness: 0.1, roughness: 1, roughnessMap: cinza(i => 0.06 + Math.max(0, digit[i] - 0.48)*1.6, 256), side: THREE.DoubleSide, depthWrite: false }); varrer([[0.03, 1.15], [0.03, 1.75]], vidro, 1.8, true, true); varrer([[8.42, 7.9], [8.42, 8.5]], vidro, 1.8, true);
 
   // ---------- tunel dos jogadores (lado direito) ----------
+  const antesTunel = arena.children.length;
   const TUNEL = { z: 0, meia: 2.35 }, xT = CX + R0 - 0.1, brancoLuz = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xeaf4ff).multiplyScalar(5) });
   const parede = M(0x5a6373, { map: met(tConc.map, 3, 1.3), normalMap: met(tConc.normalMap, 3, 1.3) }), azulejo = M(0x1b2740, { ...tPlast, roughness: 0.7 });
   for (const s of [-1, 1]){
@@ -138,6 +139,8 @@ export function criarArena({ scene, renderer, quadra, leve }){
   const luzTunel = new THREE.PointLight(0xdcebff, 30, 14, 1.6); luzTunel.position.set(xT + 4.5, 2.7, 0); scene.add(luzTunel);
   const cT = tela(512, 64), gT = cT.getContext('2d'); gT.fillStyle = '#fff'; gT.font = '900 40px ' + FONTE; gT.textAlign = 'center'; gT.fillText('VESTIÁRIOS', 256, 46);
   add(new THREE.PlaneGeometry(3, 0.38), new THREE.MeshBasicMaterial({ map: textura(cT), transparent: true, color: new THREE.Color().setScalar(2) }), xT - 0.02, 3.58, 0).rotation.y = -Math.PI/2;
+
+  const pecasTunel = arena.children.slice(antesTunel).filter(o => o !== borracha), tunel = v => { for (const o of pecasTunel) o.visible = v; };
 
   // ---------- bancos de reservas e mesa (lado esquerdo) ----------
   const bancoCor = [M(0xffffff, { ...tPlast, roughness: 1 }), M(0xffffff, { ...tPlast, roughness: 1 })], ferro = M(0x9aa5b5, { ...tMetal, metalness: 0.85, roughness: 0.8 }), xB = -HX - 2.2;
@@ -313,5 +316,5 @@ export function criarArena({ scene, renderer, quadra, leve }){
   }
   placar('CASA', 'VISIT.', 0, 0, '3:00');
   arena.traverse(o => { if (o.isMesh && o !== piso && o !== fora && o !== cadeiras) o.layers.enable(1); });      // aparece no reflexo do piso
-  return { piso, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
+  return { piso, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
 }
