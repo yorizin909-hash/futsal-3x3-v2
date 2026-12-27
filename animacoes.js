@@ -25,6 +25,7 @@ export async function carregarAnimacoes(progresso, semRelevo){
   texCorpo = corpo; texCabelo = cabelo; texRelevo = relevo; base = gltf.scene;
 }
 export const animacoesProntas = () => !!base;
+export const texturaCorpo = () => texCorpo;
 
 // ---------- uniforme ----------
 const cacheCamisa = new Map(); let texMalha = null, texPoros = null;
@@ -32,7 +33,7 @@ function texturaCamisa(numero){           // o modelo vem com o numero 7 pintado
   if (cacheCamisa.has(numero)) return cacheCamisa.get(numero);
   const c = document.createElement('canvas'); c.width = c.height = texCorpo.image.width;
   const g = c.getContext('2d'), img = texCorpo.image; g.scale(c.width/1024, c.width/1024); g.drawImage(img, 0, 0, 1024, 1024);
-  const k = img.width/1024; g.drawImage(img, 478*k, 715*k, 50*k, 125*k, 528, 715, 82, 125);
+  const k = img.width/1024; g.drawImage(img, 478*k, 184*k, 50*k, 125*k, 528, 184, 82, 125); g.translate(0, 1024); g.scale(1, -1);   // a textura do modelo e guardada de ponta-cabeca
   g.fillStyle = '#3a3a3a'; g.font = '800 118px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(numero, 566, 782);
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   cacheCamisa.set(numero, t); return t;
@@ -109,7 +110,17 @@ export class Animador {
     poe(L[i0], resto*this.andar*(1 - k)); poe(L[i1], resto*this.andar*k);
     const p = this.acao(this.parado); p.time = this.tParado; p.peso = resto*(1 - this.andar);
     for (const n in this.acoes) this.acoes[n].setEffectiveWeight(this.acoes[n].peso);
-    this.mixer.update(0);
+    this.mixer.update(0); if (this.hino > 0) this.poseHino(this.hino);
+  }
+  // hino: mao direita no peito e braco esquerdo esticado ao lado do corpo
+  poseHino(w){
+    this.basePadrao ??= this.parado; this.parado = 'parado'; this.tParado = 0.2;
+    const m = this.modelo, o = this.osso; m.updateWorldMatrix(true, true);
+    const v = n => new THREE.Vector3().setFromMatrixPosition(o(n).matrixWorld), qm = m.getWorldQuaternion(new THREE.Quaternion()), eixo = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(qm);
+    const mira = (osso, filho, para) => { const b = o(osso), d0 = v(filho).sub(v(osso)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(d0, para.clone().normalize()).multiply(b.getWorldQuaternion(new THREE.Quaternion())); q.premultiply(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); b.quaternion.slerp(q, w); b.updateWorldMatrix(false, true); };
+    mira('Neck', 'Head', eixo(0, 1, 0.12)); { const h = o('Head'), q = qm.clone().premultiply(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); h.quaternion.slerp(q, w*0.9); }
+    const braco = (L, alvo, polo) => { const S = v(L + 'Arm'), E = v(L + 'ForeArm'), H = v(L + 'Hand'), a = S.distanceTo(E), b = E.distanceTo(H), d = alvo.clone().sub(S), l = Math.min(d.length(), (a + b)*0.995); d.normalize(); const x = (a*a - b*b + l*l)/(2*l), y = Math.sqrt(Math.max(0, a*a - x*x)), p = polo.clone().addScaledVector(d, -polo.dot(d)).normalize(); mira(L + 'Arm', L + 'ForeArm', d.clone().multiplyScalar(x).addScaledVector(p, y)); mira(L + 'ForeArm', L + 'Hand', alvo.clone().sub(v(L + 'ForeArm'))); };
+    braco('Right', v('Spine2').add(eixo(-0.045, -0.03, 0.2)), eixo(-0.7, -0.75, 0.1)); braco('Left', v('LeftArm').add(eixo(0.1, -0.62, 0.02)), eixo(0.3, 0, -1));
   }
   descartar(){ this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.modelo); this.modelo.userData.descartar?.(); }
 }

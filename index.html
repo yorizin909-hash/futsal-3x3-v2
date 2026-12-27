@@ -32,6 +32,11 @@
   .btn{position:fixed;width:68px;height:68px;border-radius:50%;background:#ffffff33;font-weight:800;font-size:12px;display:none;align-items:center;justify-content:center;z-index:4;touch-action:none}
   .touch.playing .btn{display:flex}
   .touch.playing #joy{display:block}
+  .cinema #hud,.cinema #power,.cinema .btn,.cinema #joy,.cinema #camBtn{display:none!important}
+  body::before,body::after{content:'';position:fixed;left:0;right:0;height:0;background:#000;z-index:3;transition:height .6s;pointer-events:none}body::before{top:0}body::after{bottom:0}.cinema::before,.cinema::after{height:8.5vh}
+  #legenda{position:fixed;left:6vw;bottom:13vh;z-index:5;color:#fff;font-weight:900;opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s;pointer-events:none;text-shadow:0 2px 14px #000}#legenda.on{opacity:1;transform:none}#legenda b{display:block;font-size:clamp(30px,4.6vw,64px);line-height:1.02}#legenda span{display:inline-block;margin-top:8px;padding:5px 14px;border-radius:6px;font-size:clamp(15px,1.5vw,21px)}
+  #pular{display:none;position:fixed;right:3vw;bottom:2.6vh;z-index:5;color:#fffc;font-size:15px;pointer-events:none}.cinema #pular{display:block}
+  #camBtn{display:none;position:fixed;top:52px;right:10px;z-index:4;padding:8px 12px;border:0;border-radius:10px;background:#000a;color:#fff;font-weight:700;cursor:pointer}.playing #camBtn{display:block}
   .playing #hud,.playing #power{display:flex}
   #power{display:none}.playing #power{display:block}
   #carregando{display:none;z-index:15;background:#05080f}
@@ -51,7 +56,7 @@
   <input id="sala" placeholder="Código da sala" maxlength="12">
   <input id="senha" placeholder="Senha da sala" maxlength="12">
   <button id="jogar" class="alt">Entrar na sala online</button>
-  <small>WASD move · J passe · K chute (segure) · L carrinho · Shift drible · Espaço corre</small>
+  <small>WASD move · J passe · K chute (segure) · L carrinho · Shift drible · Espaço corre · C troca a câmera</small>
 </div>
 
 <div class="screen" id="teamMenu" style="display:none">
@@ -74,6 +79,7 @@
 
 <div id="hud"><span class="t" id="tnA">CASA</span><span id="sa">0</span><span>x</span><span id="sb">0</span><span class="t" id="tnB">VISIT.</span><span class="t" id="clock">3:00</span></div>
 <div id="msg"></div>
+<div id="legenda"></div><div id="pular">Aperte qualquer tecla para pular</div>
 <div id="power"><i></i></div>
 <div id="joy"><i></i></div>
 <div class="btn" id="bPasse"  style="right:150px;bottom:28px">PASSE</div>
@@ -84,10 +90,12 @@
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { carregarAnimacoes, animacoesProntas, criarModelo, Animador } from './animacoes.js';
+import { carregarAnimacoes, animacoesProntas, criarModelo, Animador, texturaCorpo } from './animacoes.js';
 import { criarArena } from './arena.js';
+import { criarCenas } from './cenas.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
 import { criarRealismo, refletir } from './realismo.js';
-import { bolaPBR, metalEscovado, ruido } from './texturas.js';
+import { metalEscovado, plastico, poros, comDetalhe, ruido } from './texturas.js';
 
 const isTouch = matchMedia('(pointer:coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
@@ -148,12 +156,12 @@ const HX = W/2, HZ = L/2;
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = isTouch ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
-renderer.toneMappingExposure = isTouch ? 1.15 : 1.5;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.5;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
@@ -163,9 +171,9 @@ camera.position.set(0, 13, 22);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); visual.tamanho(); });
 
 // ---------- ginásio (piso, luzes, arquibancada, telão e torcida) ----------
-const arena = criarArena({ scene, renderer, quadra: { W, L, GOAL_W }, leve: isTouch });
+const arena = criarArena({ scene, renderer, quadra: { W, L, GOAL_W }, leve: false });
 const drawBoard = arena.placar;
-const visual = criarRealismo({ renderer, scene, camera, piso: arena.piso, leve: isTouch });
+const visual = criarRealismo({ renderer, scene, camera, piso: arena.piso, energia: () => arena.energia, leve: false });
 
 // ---------- traves (faixas pintadas e gastas) e rede trançada ----------
 const texTrave = (() => {
@@ -203,7 +211,15 @@ for (const e of [-1, 1]){
 }
 
 // ---------- bola ----------
-const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 48, 32), new THREE.MeshPhysicalMaterial({ ...bolaPBR(), roughness: 1, clearcoat: 0.25, clearcoatRoughness: 0.45 })); refletir(ball);
+// bola do pacote: gomos modelados em relevo; aqui ela ganha couro com poros, sujeira e brilho
+const couro = plastico(), porosBola = poros(), matBola = (cor, rug) => comDetalhe(new THREE.MeshPhysicalMaterial({ color: cor, map: couro.map, normalMap: couro.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: rug, clearcoat: 0.3, clearcoatRoughness: 0.4 }), porosBola, 5, 0.45, 0.5);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), matBola(0xf1efe9, 0.42)); refletir(ball);
+async function carregarBolaETorcida(){
+  const L = new GLTFLoader(), [b, t] = await Promise.all([L.loadAsync('assets/bola.glb'), L.loadAsync('assets/torcedor.glb')]);
+  ball.geometry = new THREE.SphereGeometry(0.02, 6, 4); ball.clear();
+  b.scene.updateMatrixWorld(true); b.scene.traverse(o => { if (!o.isMesh) return; const m = new THREE.Mesh(o.geometry, o.material.color.r > 0.1 ? matBola(0xf1efe9, 0.42) : matBola(0x14161c, 0.36)); m.applyMatrix4(o.matrixWorld); m.scale.multiplyScalar(0.2); m.position.multiplyScalar(0.2); m.castShadow = true; ball.add(m); }); refletir(ball);
+  const malhas = {}; t.scene.traverse(o => { if (!o.isMesh) return; const q = malhas[o.name] = o.geometry; for (const n of ['tipo', 'p1', 'p2', 'p3', 'n1']){ q.setAttribute('_' + n, q.getAttribute('__' + n)); q.deleteAttribute('__' + n); } }); return malhas;
+}
 ball.castShadow = true; ball.position.y = 0.2; scene.add(ball);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 }));
 ballShadow.rotation.x = -Math.PI/2; ballShadow.position.y = 0.015; scene.add(ballShadow);
@@ -228,30 +244,19 @@ function modeloDoTime(team, idx, seed, lado){
   return criarModelo({ camisa: cor, calcao: gol ? '#1f2937' : team.c2, meia: cor, pele: PELE[seed % PELE.length], numero: NUMEROS[idx] });
 }
 
-function nameSprite(text, color){
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
-  g.fillStyle = 'rgba(0,0,0,.7)'; g.beginPath(); g.roundRect(8, 8, 240, 48, 14); g.fill();
-  g.fillStyle = color; g.font = '800 28px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 34);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.9, 0.48, 1); s.renderOrder = 10; return s;
-}
-
 const contatoMat = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,4,12,.62)'); r.addColorStop(0.45, 'rgba(0,4,12,.24)'); r.addColorStop(1, 'rgba(0,4,12,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); })();
 function makePlayer(side, idx, name, team, seed){
   const p = { team: side, idx, name, human: false, net: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), dir: 0,
     cd: 0, dribbleT: 0, slideT: 0, lockT: 0, stun: 0, spin: 1, gesto: null, saveT: 0, holdT: 0, defT: 0, passTarget: null, home: new THREE.Vector3() };
   const holder = new THREE.Group(), rig = modeloDoTime(team, idx, seed, side); holder.add(rig); p.rig = rig; p.anim = new Animador(rig, idx === 0);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.74, 36), new THREE.MeshBasicMaterial({ color: side === 0 ? 0x38bdf8 : 0xf87171, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
-  ring.rotation.x = -Math.PI/2; ring.position.y = 0.02; holder.add(ring);
   const contato = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), contatoMat); contato.rotation.x = -Math.PI/2; contato.position.y = 0.012; holder.add(contato);
-  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4), new THREE.MeshBasicMaterial({ color: 0xfde047 })); arrow.rotation.x = Math.PI; arrow.visible = false; holder.add(arrow); p.arrow = arrow;
-  const label = nameSprite(name, side === 0 ? '#93c5fd' : '#fca5a5'); label.position.y = 2.35; holder.add(label);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color(idx === 1 ? 0xffd21f : 0x4fc3ff).multiplyScalar(1.5) })); arrow.rotation.x = Math.PI; arrow.visible = false; holder.add(arrow); p.arrow = arrow;
   p.obj = holder; scene.add(holder); return p;
 }
 
 // ---------- animação do jogador: corrida conforme a velocidade, ações por cima ----------
 function animatePlayer(p, dt){
-  const parado = state.paused, vx = parado ? 0 : p.vel.x, vz = parado ? 0 : p.vel.z, s = Math.sin(p.dir), c = Math.cos(p.dir);
+  const parado = state.paused && !cenas.ativa, vx = parado ? 0 : p.vel.x, vz = parado ? 0 : p.vel.z, s = Math.sin(p.dir), c = Math.cos(p.dir);
   p.anim.atualizar(dt, vx*c - vz*s, vx*s + vz*c);
 }
 // time que marcou (ou venceu) vibra; o outro lamenta
@@ -337,7 +342,7 @@ function refreshHud(){ document.getElementById('sa').textContent = state.scoreA;
 function goal(side){
   if (side === 0) state.scoreA++; else state.scoreB++;
   refreshHud(); say('GOOOOL!', 2.4); state.celebrate = 2.4; shake = 0.6; state.paused = true;
-  const autor = bs.lastTouch; animarFesta(side, autor && autor.team === side && autor.idx !== 0 ? autor : players.find(p => p.team === side && p.idx === 1));
+  const autor = bs.lastTouch; cenas.gol(autor && autor.team === side ? autor : null); animarFesta(side, autor && autor.team === side && autor.idx !== 0 ? autor : players.find(p => p.team === side && p.idx === 1));
   setTimeout(() => { resetPositions(); state.paused = false; }, 2400);
 }
 
@@ -469,7 +474,7 @@ bK.addEventListener('touchend',   e => { e.preventDefault(); if (input.charging)
 function readMove(){
   let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joyX;
   let z = (keys.KeyS || keys.ArrowDown  ? 1 : 0) - (keys.KeyW || keys.ArrowUp   ? 1 : 0) + joyY;
-  const l = Math.hypot(x, z); if (l > 1){ x /= l; z /= l; } input.x = x; input.z = z; input.sprint = !!keys.Space;
+  const l = Math.hypot(x, z); if (l > 1){ x /= l; z /= l; } [input.x, input.z] = cenas.direcao(x, z); input.sprint = !!keys.Space;
 }
 
 // ---------- IA dos bots ----------
@@ -532,37 +537,20 @@ function updatePlayer(p, dt, controlled){
   animatePlayer(p, dt); contactsAndSteals(p);
 }
 
-// ---------- câmera de transmissão ----------
-const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 13, 22); let camFlip = 1;
-function updateCamera(dt){
-  const focus = players[state.myId];
-  const fx = THREE.MathUtils.lerp(bs.pos.x, focus.pos.x, 0.35), fz = THREE.MathUtils.lerp(bs.pos.z, focus.pos.z, 0.35);
-  camTarget.x += (fx*0.55 - camTarget.x)*Math.min(1, dt*3); camTarget.z += (fz*0.9 - camTarget.z)*Math.min(1, dt*3);
-  const zoom = 1 + Math.min(0.35, Math.hypot(bs.vel.x, bs.vel.z)*0.012);
-  camPos.set(camTarget.x*0.7, 10.4*zoom, Math.min(29.5, camTarget.z + 17.2*zoom*camFlip));       // não passa da frente do segundo andar
-  camera.position.lerp(camPos, Math.min(1, dt*3.2));
-  if (shake > 0){ camera.position.x += (Math.random() - 0.5)*shake; camera.position.y += (Math.random() - 0.5)*shake*0.6; shake = Math.max(0, shake - dt*1.6); }
-  olhar.set(camTarget.x*0.8, 0, camTarget.z - 1.2);
-  if (state.intro > 0){                                      // apresentação: voo pela arena até a posição de jogo
-    const k = 1 - state.intro/INTRO, e = k*k*(3 - 2*k); VOO.getPoint(e, camera.position); olhar.lerpVectors(ALVO0, olhar, e);
-  }
-  camera.lookAt(olhar);
-}
-const INTRO = 5.5, olhar = new THREE.Vector3(), ALVO0 = new THREE.Vector3(0, 9, -14);
-const VOO = new THREE.CatmullRomCurve3([new THREE.Vector3(-11, 5.5, 20), new THREE.Vector3(-10.5, 7.5, 4), new THREE.Vector3(6, 9, 4), new THREE.Vector3(9, 10, 14), new THREE.Vector3(0, 10.4, 17.2)]);
-function comecarIntro(){
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  state.intro = INTRO; state.paused = true; say(state.teamA.short + '  x  ' + state.teamB.short, INTRO - 1.2);
-}
-function fimIntro(){ if (!(state.intro > 0)) return; state.intro = 0; state.paused = false; camera.position.set(0, 10.4, 17.2); camTarget.set(0, 0, 0); say('COMEÇOU!', 0.9); }
-addEventListener('pointerdown', () => { if (state.intro < INTRO - 0.5) fimIntro(); }); addEventListener('keydown', () => { if (state.intro < INTRO - 0.5) fimIntro(); });
+// ---------- câmeras e cenas de abertura (cenas.js) ----------
+let camFlip = 1;
+const cenas = criarCenas({ THREE, camera, state, players, bs, arena, HOMES, HZ, animar: animatePlayer, reposicionar: resetPositions, legenda: document.getElementById('legenda'), aoComecar(){ document.body.classList.remove('cinema'); state.paused = false; say('COMEÇOU!', 0.9); }, tremor: { get v(){ return shake; }, set v(x){ shake = x; } } });
+function updateCamera(dt){ cenas.atualizar(dt); }
+const camBtn = document.createElement('button'); camBtn.id = 'camBtn'; const nomeCam = () => camBtn.textContent = '🎥 Câmera: ' + cenas.nome() + ' (C)'; nomeCam(); camBtn.onclick = () => { cenas.trocar(); nomeCam(); camBtn.blur(); }; document.body.appendChild(camBtn);
+addEventListener('keydown', e => { if (cenas.ativa){ cenas.pular(); return; } if (e.code === 'KeyC' && state.mode === 'solo' && !e.repeat){ cenas.trocar(); nomeCam(); } });
+addEventListener('pointerdown', e => { if (cenas.ativa && e.target.tagName !== 'BUTTON') cenas.pular(); });
 
 // ---------- música de fundo (arquivo musica.mp3 que você coloca no repositório) ----------
 const music = new Audio('musica.mp3'); music.loop = true; music.volume = 0.45;
 let musicOn = true, musicStarted = false;
 const musicBtn = document.createElement('button');
 musicBtn.textContent = '🎵 Música: ligada'; musicBtn.style.cssText = 'position:fixed;top:10px;right:10px;z-index:20;padding:8px 12px;border:0;border-radius:10px;background:#000a;color:#fff;font-weight:700;cursor:pointer';
-musicBtn.onclick = () => { musicOn = !musicOn; musicBtn.textContent = '🎵 Música: ' + (musicOn ? 'ligada' : 'desligada'); if (musicOn) music.play().catch(()=>{}); else music.pause(); };
+musicBtn.onclick = () => { musicBtn.blur(); musicOn = !musicOn; musicBtn.textContent = '🎵 Música: ' + (musicOn ? 'ligada' : 'desligada'); if (musicOn) music.play().catch(()=>{}); else music.pause(); };
 document.body.appendChild(musicBtn);
 addEventListener('pointerdown', () => { if (!musicStarted && musicOn){ musicStarted = true; music.play().catch(() => {}); } }, { once: false });
 
@@ -571,7 +559,7 @@ const menuStage = new THREE.Group(); scene.add(menuStage);
 let menuPlayer = null, menuBall = null;
 function buildMenuStage(){
   const rig = modeloDoTime(state.teamA, 1, 0, 0); rig.scale.setScalar(2); menuStage.add(rig); menuPlayer = { rig, anim: new Animador(rig, false) };
-  menuBall = new THREE.Mesh(new THREE.SphereGeometry(0.25, 36, 26), ball.material); menuBall.castShadow = true; menuBall.position.set(0.15, 0.25, 0.75); menuStage.add(menuBall);
+  menuBall = ball.clone(); menuBall.visible = true; menuBall.scale.setScalar(1.25); menuBall.position.set(0.15, 0.25, 0.75); menuStage.add(menuBall);
   const spot = new THREE.SpotLight(0xfff0dc, 120, 30, Math.PI/5, 0.8, 1.4); spot.position.set(3, 9, 7); spot.target = rig; menuStage.add(spot);
   menuStage.position.set(0, 0, 0);
 }
@@ -587,7 +575,7 @@ const elCarga = document.getElementById('carregando');
 function mostrarCarga(v){ elCarga.querySelector('.barra i').style.width = v*100 + '%'; document.getElementById('cargaTexto').textContent = 'Preparando os jogadores... ' + Math.floor(v*100) + '%'; }
 async function carregar(){
   document.getElementById('tentarDeNovo').style.display = 'none'; elCarga.querySelector('.barra').style.display = ''; mostrarCarga(0);
-  try { await carregarAnimacoes(mostrarCarga, isTouch); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); medirLuz(); renderer.compile(scene, camera); if (querJogar) startSolo(); }
+  try { const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); if (!arena.temGente){ arena.povoar(malhas, texturaCorpo()); arena.temGente = true; } buildMenuStage(); arena.setTimes(state.teamA, state.teamB); medirLuz(); renderer.compile(scene, camera); if (querJogar) startSolo(); }
   catch (e){ console.error(e); document.getElementById('cargaTexto').textContent = 'Não consegui carregar as animações'; elCarga.querySelector('.barra').style.display = 'none'; document.getElementById('tentarDeNovo').style.display = 'block'; }
 }
 document.getElementById('tentarDeNovo').onclick = carregar;
@@ -622,8 +610,7 @@ function loop(){
   if (msgTimer > 0){ msgTimer -= dt; if (msgTimer <= 0) document.getElementById('msg').textContent = ''; }
   document.querySelector('#power i').style.width = (input.charging ? input.charge*100 : 0) + '%';
   const me = players[state.myId];
-  for (const p of players){ p.arrow.visible = (p === me); p.arrow.position.y = 2.75 + Math.sin(performance.now()/180)*0.12; p.arrow.rotation.y += dt*3; if (state.paused) animatePlayer(p, dt); }
-  if (state.intro > 0){ if (state.intro <= dt) fimIntro(); else state.intro -= dt; }
+  for (const p of players){ p.arrow.visible = !cenas.ativa && !cenas.noGol && p.team === me.team && p.idx !== 0; p.arrow.position.y = 2.5 + Math.sin(performance.now()/180)*0.07; p.arrow.rotation.y += dt*2.5; if (state.paused && !cenas.ativa) animatePlayer(p, dt); }
   updateCamera(dt);
   ballShadow.position.set(bs.pos.x, 0.015, bs.pos.z); ballShadow.scale.setScalar(Math.max(0.4, 1.2 - bs.pos.y*0.35));
   drawBoardIfChanged();
@@ -643,7 +630,7 @@ function startSolo(){
   const nm = document.getElementById('nome').value.trim(); if (nm) NAMES_A[1] = nm.slice(0, 12);
   clearPlayers();
   for (let t = 0; t < 2; t++) for (let i = 0; i < 3; i++) players.push(makePlayer(t, i, (t === 0 ? NAMES_A : NAMES_B)[i], t === 0 ? state.teamA : state.teamB, t*3 + i));
-  state.myId = 1; state.mode = 'solo'; camFlip = 1; resetPositions(); arena.setTimes(state.teamA, state.teamB); medirLuz(); lastBoard = ''; comecarIntro();
+  state.myId = 1; state.mode = 'solo'; camFlip = 1; resetPositions(); arena.setTimes(state.teamA, state.teamB); medirLuz(); lastBoard = ''; document.body.classList.add('cinema'); state.paused = true; cenas.abrir();
   document.getElementById('teamMenu').style.display = 'none'; document.body.classList.add('playing');
 }
 document.getElementById('startSolo').onclick = startSolo;
