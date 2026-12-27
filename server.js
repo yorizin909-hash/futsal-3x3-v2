@@ -4,6 +4,9 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/musica.mp3': ['musica.mp3', 'audio/mpeg'] };
+const JS = 'text/javascript; charset=utf-8';
+for (const [f, tipo] of [['animacoes.js', JS], ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+  ['assets/jogador.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
 const server = http.createServer((req, res) => {
   const f = FILES[req.url.split('?')[0]];
   if (!f){ res.writeHead(404); return res.end('nao encontrado'); }
@@ -98,7 +101,7 @@ function step(room, dt){
     if (b.y <= R + 0.01){ const hs = Math.hypot(b.vx, b.vz); if (hs > 0){ const dec = Math.min(hs, (0.55 + 0.35*hs*0.12)*dt*9.8*0.35 + 0.4*dt); b.vx -= b.vx/hs*dec; b.vz -= b.vz/hs*dec; } }
     if (Math.abs(b.x) > HX - R){ b.x = Math.sign(b.x)*(HX - R); b.vx *= -0.7; }
     if (Math.abs(b.z) > HZ - R){
-      if (Math.abs(b.x) < GOAL_W/2 - 0.06 && b.y < GOAL_H - 0.06){ room.score[b.z > 0 ? 0 : 1]++; room.pause = 2.4; room.events.push('gol'); }
+      if (Math.abs(b.x) < GOAL_W/2 - 0.06 && b.y < GOAL_H - 0.06){ room.score[b.z > 0 ? 1 : 0]++; room.pause = 2.4; room.events.push('gol'); }
       else { b.z = Math.sign(b.z)*(HZ - R); b.vz *= -0.72; }
     }
   }
