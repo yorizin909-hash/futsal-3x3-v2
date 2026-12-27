@@ -5,8 +5,8 @@ const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/musica.mp3': ['musica.mp3', 'audio/mpeg'] };
 const JS = 'text/javascript; charset=utf-8';
-for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
-  ['assets/jogador.glb', 'model/gltf-binary'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
+for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+  ['assets/jogador.glb', 'model/gltf-binary'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
 const server = http.createServer((req, res) => {
   const f = FILES[req.url.split('?')[0]];
   if (!f){ res.writeHead(404); return res.end('nao encontrado'); }

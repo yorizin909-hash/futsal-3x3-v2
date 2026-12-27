@@ -15,9 +15,9 @@ class Atmosfera extends Pass {
   constructor(camera){
     super(); this.camera = camera; this.meia = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.u = { tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uTam: { value: new THREE.Vector2() } };
+    this.u = { tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uFora: { value: 0 }, uTam: { value: new THREE.Vector2() } };
     this.marcha = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vs, depthTest: false, depthWrite: false, fragmentShader: `
-      varying vec2 vUv; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE; uniform vec2 uTam;
+      varying vec2 vUv; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE, uFora; uniform vec2 uTam;
       vec3 vista(vec2 uv){ vec4 q = uIP*vec4(vec3(uv, texture2D(tProf, uv).r)*2.0 - 1.0, 1.0); return q.xyz/q.w; }
       float h(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
       float ruido(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -35,7 +35,7 @@ class Atmosfera extends Pass {
           float dens = (0.45 + 0.9*ruido(p*vec3(0.22, 0.3, 0.22) + vec3(uT*0.12, -uT*0.03, uT*0.07)) + 0.35*ruido(p*0.9 + uT*0.15))*mix(1.25, 0.75, clamp(p.y/20.0, 0.0, 1.0));
           float k = clamp(floor((p.z + 25.0)/5.0), 0.0, 9.0)*5.0 - 25.0; vec3 L = facho(p, rd, 1.0, k) + facho(p, rd, 1.0, k + 5.0) + facho(p, rd, -1.0, k) + facho(p, rd, -1.0, k + 5.0);
           vec3 amb = vec3(0.10, 0.14, 0.21) + vec3(0.16, 0.2, 0.3)*exp(-abs(p.y - 7.2)*0.6)*0.4;
-          vec3 S = (L*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.105; T *= exp(-(bM*0.5 + bR)*dens*passo);
+          amb = mix(amb, vec3(0.17, 0.13, 0.12)*exp(-p.y*0.09), uFora); vec3 S = (L*(1.0 - uFora)*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.105; T *= exp(-(bM*0.5 + bR)*dens*passo);
         }
         float ao = 1.0;                                                        // oclusao: 14 amostras no hemisferio da superficie
         if (-pv.z < 60.0){ vec3 dx = dFdx(pv), dy = dFdy(pv), nn = normalize(cross(dx, dy)); float raio = 0.55, a0 = alea(gl_FragCoord.yx)*6.283, soma2 = 0.0;
@@ -59,18 +59,19 @@ class Atmosfera extends Pass {
 
 export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0, leve }){
   // luz ambiente: fotografa a arena em 360 graus e usa a foto para iluminar e refletir em tudo
-  let amb = null;
-  function medirAmbiente(){
-    const alvo = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false }), cubo = new THREE.CubeCamera(0.2, 120, alvo); cubo.position.set(0, 2.4, 0);
-    const antigo = scene.environment; scene.environment = null; cubo.update(renderer, scene); const pm = new THREE.PMREMGenerator(renderer), novo = pm.fromCubemap(alvo.texture); pm.dispose(); alvo.dispose();
-    scene.environment = novo.texture; amb?.dispose(); amb = novo; if (antigo && antigo !== novo.texture) antigo.dispose?.();
+  const fotos = {}; let usado = null;
+  const usarAmbiente = nome => { if (fotos[nome]){ usado = nome; scene.environment = fotos[nome].texture; } };
+  function medirAmbiente(nome = 'dentro', z = 0){
+    const alvo = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false }), cubo = new THREE.CubeCamera(0.2, 120, alvo); cubo.position.set(0, 2.4, z);
+    scene.environment = null; cubo.update(renderer, scene); const pm = new THREE.PMREMGenerator(renderer), novo = pm.fromCubemap(alvo.texture); pm.dispose(); alvo.dispose();
+    fotos[nome]?.dispose(); fotos[nome] = novo; usarAmbiente(nome);
   }
   if (leve) return { medirAmbiente, desenhar: () => renderer.render(scene, camera), tamanho(){} };
 
   // espelho do piso (plano y = 0)
   const espelho = new THREE.PerspectiveCamera(), rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 2 });
   const uM = { value: new THREE.Matrix4() }, uR = { value: rt.texture }, uF = { value: 1 }, dir = new THREE.Vector3(), cima = new THREE.Vector3();
-  piso.material.onBeforeCompile = s => {
+  const comReflexo = mat => { mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uM, uR, uF });
     s.vertexShader = 'uniform mat4 uM; varying vec4 vEsp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvEsp = uM*modelMatrix*vec4(position, 1.0);');
     s.fragmentShader = 'uniform sampler2D uR; uniform float uF; varying vec4 vEsp;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
@@ -79,8 +80,8 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
       vec3 refl = (textureLod(uR, uvE, foco).rgb*2.0 + textureLod(uR, uvE + vec2(0.0, 0.006), foco + 1.0).rgb + textureLod(uR, uvE - vec2(0.0, 0.006), foco + 1.0).rgb)*0.25;
       outgoingLight += min(refl, vec3(6.0))*fr*(1.0 - roughnessFactor*0.8)*uF;
       #include <opaque_fragment>`);
-  };
-  piso.material.needsUpdate = true;
+  }; mat.customProgramCacheKey = () => 'espelho'; mat.needsUpdate = true; return mat; };
+  comReflexo(piso.material);
   function refletirPiso(){
     camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; dir.set(-e[8], e[9], -e[10]); cima.set(e[4], -e[5], e[6]).negate();
     espelho.position.set(e[12], -e[13], e[14]); espelho.up.copy(cima); espelho.lookAt(dir.add(espelho.position)); espelho.projectionMatrix.copy(camera.projectionMatrix); espelho.projectionMatrixInverse.copy(camera.projectionMatrixInverse); espelho.updateMatrixWorld(); espelho.layers.set(REFLETE);
@@ -100,5 +101,5 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
   comp.addPass(lente);
   function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); comp.setPixelRatio(r); comp.setSize(w, h); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
   tamanho();
-  return { medirAmbiente, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; refletirPiso(); comp.render(); } };
+  return { medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; refletirPiso(); comp.render(); } };
 }

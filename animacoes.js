@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone } from './lib/SkeletonUtils.js';
+import { pintarCamisa, fonte, contraste, marca, MARCAS, escudo } from './marcas.js';
 import { malha, poros, comDetalhe } from './texturas.js';
 
 export const ESCALA = 1.12;
@@ -26,29 +27,40 @@ export async function carregarAnimacoes(progresso, semRelevo){
 }
 export const animacoesProntas = () => !!base;
 export const texturaCorpo = () => texCorpo;
+const emenda = (mat, chave, f) => { const antes = mat.onBeforeCompile; mat.onBeforeCompile = s => { antes?.call(mat, s); f(s); }; mat.customProgramCacheKey = () => chave; return mat; };
+// a altura (ou posicao) original de cada ponto veio gravada no atributo de cor do modelo
+const calcaoCom = (mat, dec) => emenda(mat, 'calcao', s => { s.uniforms.tDec = { value: dec }; s.vertexShader = 'attribute vec4 color; varying vec3 vPos0;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPos0 = color.xyz;'); s.fragmentShader = 'uniform sampler2D tDec; varying vec3 vPos0;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (vPos0.z > 0.5){ vec4 dc = texture2D(tDec, vPos0.xy); diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb*0.9, dc.a); }'); });
+// chuteira de futsal: sola de borracha caramelo, faixa branca e cabedal colorido
+const tenisFutsal = (mat, cor) => emenda(mat, 'tenis', s => { s.uniforms.uCor = { value: new THREE.Color(cor) }; s.vertexShader = 'attribute vec4 color; varying float vAlt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAlt = color.x*0.16;'); s.fragmentShader = 'uniform vec3 uCor; varying float vAlt;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float lz = dot(diffuseColor.rgb, vec3(0.333)); vec3 cab = uCor*(0.55 + min(lz*5.0, 0.75)); if (vAlt > 0.1) cab = vec3(0.03) + lz*0.15; vec3 bor = vec3(0.42, 0.2, 0.07), fx = vec3(0.78);
+  diffuseColor.rgb = vAlt < 0.011 ? bor : vAlt < 0.026 ? mix(bor, fx, smoothstep(0.011, 0.014, vAlt)) : mix(fx, cab, smoothstep(0.026, 0.03, vAlt));`); });
 
 // ---------- uniforme ----------
-const cacheCamisa = new Map(); let texMalha = null, texPoros = null;
-function texturaCamisa(numero){           // o modelo vem com o numero 7 pintado: troca pelo numero do jogador
-  if (cacheCamisa.has(numero)) return cacheCamisa.get(numero);
-  const c = document.createElement('canvas'); c.width = c.height = texCorpo.image.width;
-  const g = c.getContext('2d'), img = texCorpo.image; g.scale(c.width/1024, c.width/1024); g.drawImage(img, 0, 0, 1024, 1024);
-  const k = img.width/1024; g.drawImage(img, 478*k, 184*k, 50*k, 125*k, 528, 184, 82, 125); g.translate(0, 1024); g.scale(1, -1);   // a textura do modelo e guardada de ponta-cabeca
-  g.fillStyle = '#3a3a3a'; g.font = '800 118px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(numero, 566, 782);
-  const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  cacheCamisa.set(numero, t); return t;
+let texMalha = null, texPoros = null, baseLimpa = null;
+function baseEmPe(){                                          // textura original em pe, sem o numero, o escudo e as marcas que vinham pintados
+  if (baseLimpa) return baseLimpa; const n = texCorpo.image.width, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.scale(n/1024, n/1024); g.save(); g.translate(0, 1024); g.scale(1, -1); g.drawImage(texCorpo.image, 0, 0, 1024, 1024); g.restore();
+  const k = n/1024, copia = (sx, sy, w, h, dx, dy) => g.drawImage(c, sx*k, sy*k, w*k, h*k, dx, dy, w, h); copia(478, 715, 50, 125, 535, 715); copia(478, 715, 20, 125, 580, 715); copia(238, 245, 40, 56, 198, 245); copia(362, 372, 46, 34, 360, 414); copia(900, 560, 44, 36, 900, 597); return baseLimpa = c;
 }
-export function criarModelo({ camisa, calcao, meia, pele, numero }){
+const emTextura = (c) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+function texturaCamisa(op){
+  const n = 2048, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), e = document.createElement('canvas'); e.width = e.height = n; const q = e.getContext('2d'); q.scale(n/1024, n/1024); pintarCamisa(q, baseEmPe(), op); g.translate(0, n); g.scale(1, -1); g.drawImage(e, 0, 0); return emTextura(c);
+}
+function decalqueCalcao({ time, numero, goleiro, semMarcas }){              // numero em uma coxa e patrocinador na outra, projetados de frente
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), base = goleiro ? '#1f2937' : time.c2, tinta = contraste(base), x = v => (v + 0.3)/0.6*1024, y = v => 1024 - (v - 0.45)/0.6*1024;
+  if (semMarcas) return new THREE.CanvasTexture(c); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = tinta; g.font = fonte(120); g.fillText(numero, x(0.115), y(0.7)); g.drawImage(escudo(time), x(0.115) - 42, y(0.79) - 42, 84, 84); marca(g, MARCAS[time.calcao], x(-0.115), y(0.69), 210, 60, { cor: tinta, ac: tinta }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, goleiro, alterna, tenis = '#ff5a1f', semMarcas }){
+  const arte = { time, numero, nome, goleiro: goleiro ? camisa : null, alterna, semMarcas };
   const m = clone(base); m.scale.setScalar(ESCALA);
   texMalha ||= malha(); texPoros ||= poros(); const fino = (mat, ...a) => texRelevo ? comDetalhe(mat, ...a) : mat;
   // tecido: trama fina, brilho aveludado na borda e dobras do relevo original
   const pano = (cor, map, escala = 46) => { const c = new THREE.Color(cor); return fino(new THREE.MeshPhysicalMaterial({ map: map || texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.35, 1.35), color: c.clone().multiplyScalar(1.22), roughness: 0.78, sheen: 0.35, sheenRoughness: 0.5, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.4) }), texMalha, escala, 0.42, 0.25); };
-  const mats = { Shirt: pano(camisa, texturaCamisa(numero)), Shorts: pano(calcao), Socks: pano(meia, null, 70),
+  const mats = { Shirt: pano('#ffffff', texturaCamisa(arte)), Shorts: calcaoCom(pano(calcao), decalqueCalcao(arte)), Socks: pano(meia, null, 70),
     Body: fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.2, 1.2), color: pele, roughness: 0.52, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xff8a66), specularIntensity: 0.75 }), texPoros, 34, 0.3, 0.45),        // pele: poros, suor irregular e leve luz avermelhada nas bordas
-    Shoes: fino(new THREE.MeshStandardMaterial({ map: texCorpo, normalMap: texRelevo, roughness: 0.45 }), texPoros, 60, 0.25, 0.6),
+    Shoes: tenisFutsal(fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }), texPoros, 60, 0.25, 0.4), tenis),
     Hair: new THREE.MeshStandardMaterial({ map: texCabelo, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 }) };
   m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = o.name !== 'Hair'; o.receiveShadow = !!texRelevo; o.layers.enable(1); o.material = mats[o.name] || mats.Body; });
-  m.userData.descartar = () => { for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
+  m.userData.descartar = () => { mats.Shirt.map.dispose(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
   return m;
 }
 
@@ -110,16 +122,17 @@ export class Animador {
     poe(L[i0], resto*this.andar*(1 - k)); poe(L[i1], resto*this.andar*k);
     const p = this.acao(this.parado); p.time = this.tParado; p.peso = resto*(1 - this.andar);
     for (const n in this.acoes) this.acoes[n].setEffectiveWeight(this.acoes[n].peso);
-    this.mixer.update(0); if (this.hino > 0) this.poseHino(this.hino);
+    this.mixer.update(0); if (this.hino > 0) this.poseHino(this.hino); else if (this.alcance) this.poseHino(0);
   }
   // hino: mao direita no peito e braco esquerdo esticado ao lado do corpo
   poseHino(w){
-    this.basePadrao ??= this.parado; this.parado = 'parado'; this.tParado = 0.2;
+    if (w > 0){ this.basePadrao ??= this.parado; this.parado = 'parado'; this.tParado = 0.2; }
     const m = this.modelo, o = this.osso; m.updateWorldMatrix(true, true);
     const v = n => new THREE.Vector3().setFromMatrixPosition(o(n).matrixWorld), qm = m.getWorldQuaternion(new THREE.Quaternion()), eixo = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(qm);
-    const mira = (osso, filho, para) => { const b = o(osso), d0 = v(filho).sub(v(osso)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(d0, para.clone().normalize()).multiply(b.getWorldQuaternion(new THREE.Quaternion())); q.premultiply(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); b.quaternion.slerp(q, w); b.updateWorldMatrix(false, true); };
-    mira('Neck', 'Head', eixo(0, 1, 0.12)); { const h = o('Head'), q = qm.clone().premultiply(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); h.quaternion.slerp(q, w*0.9); }
+    const forca = this.alcance && !w ? this.alcance.w : w; const mira = (osso, filho, para) => { const b = o(osso), d0 = v(filho).sub(v(osso)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(d0, para.clone().normalize()).multiply(b.getWorldQuaternion(new THREE.Quaternion())); q.premultiply(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); b.quaternion.slerp(q, forca); b.updateWorldMatrix(false, true); };
+    if (w > 0) mira('Neck', 'Head', eixo(0, 1, 0.12)); if (w > 0) { const h = o('Head'), q = qm.clone().premultiply(h.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); h.quaternion.slerp(q, w*0.9); }
     const braco = (L, alvo, polo) => { const S = v(L + 'Arm'), E = v(L + 'ForeArm'), H = v(L + 'Hand'), a = S.distanceTo(E), b = E.distanceTo(H), d = alvo.clone().sub(S), l = Math.min(d.length(), (a + b)*0.995); d.normalize(); const x = (a*a - b*b + l*l)/(2*l), y = Math.sqrt(Math.max(0, a*a - x*x)), p = polo.clone().addScaledVector(d, -polo.dot(d)).normalize(); mira(L + 'Arm', L + 'ForeArm', d.clone().multiplyScalar(x).addScaledVector(p, y)); mira(L + 'ForeArm', L + 'Hand', alvo.clone().sub(v(L + 'ForeArm'))); };
+    if (!w){ const a = this.alcance; braco('Right', v('RightArm').add(eixo(...a.alvo)), eixo(...a.polo)); return; }
     braco('Right', v('Spine2').add(eixo(-0.045, -0.03, 0.2)), eixo(-0.7, -0.75, 0.1)); braco('Left', v('LeftArm').add(eixo(0.1, -0.62, 0.02)), eixo(0.3, 0, -1));
   }
   descartar(){ this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.modelo); this.modelo.userData.descartar?.(); }
