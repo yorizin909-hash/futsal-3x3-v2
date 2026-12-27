@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone } from './lib/SkeletonUtils.js';
+import { malha, poros, comDetalhe } from './texturas.js';
 
 export const ESCALA = 1.12;
 let base = null, clips = {}, texCorpo, texCabelo, texRelevo;
@@ -26,11 +27,11 @@ export async function carregarAnimacoes(progresso, semRelevo){
 export const animacoesProntas = () => !!base;
 
 // ---------- uniforme ----------
-const cacheCamisa = new Map();
+const cacheCamisa = new Map(); let texMalha = null, texPoros = null;
 function texturaCamisa(numero){           // o modelo vem com o numero 7 pintado: troca pelo numero do jogador
   if (cacheCamisa.has(numero)) return cacheCamisa.get(numero);
-  const c = document.createElement('canvas'); c.width = c.height = 1024;
-  const g = c.getContext('2d'), img = texCorpo.image; g.drawImage(img, 0, 0, 1024, 1024);
+  const c = document.createElement('canvas'); c.width = c.height = texCorpo.image.width;
+  const g = c.getContext('2d'), img = texCorpo.image; g.scale(c.width/1024, c.width/1024); g.drawImage(img, 0, 0, 1024, 1024);
   const k = img.width/1024; g.drawImage(img, 478*k, 715*k, 50*k, 125*k, 528, 715, 82, 125);
   g.fillStyle = '#3a3a3a'; g.font = '800 118px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(numero, 566, 782);
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -38,12 +39,14 @@ function texturaCamisa(numero){           // o modelo vem com o numero 7 pintado
 }
 export function criarModelo({ camisa, calcao, meia, pele, numero }){
   const m = clone(base); m.scale.setScalar(ESCALA);
-  const pano = (cor, map) => new THREE.MeshStandardMaterial({ map: map || texCorpo, normalMap: texRelevo, color: new THREE.Color(cor).multiplyScalar(1.35), roughness: 0.8 });
-  const mats = { Shirt: pano(camisa, texturaCamisa(numero)), Shorts: pano(calcao), Socks: pano(meia),
-    Body: new THREE.MeshStandardMaterial({ map: texCorpo, normalMap: texRelevo, color: pele, roughness: 0.65 }),
-    Shoes: new THREE.MeshStandardMaterial({ map: texCorpo, roughness: 0.5 }),
+  texMalha ||= malha(); texPoros ||= poros(); const fino = (mat, ...a) => texRelevo ? comDetalhe(mat, ...a) : mat;
+  // tecido: trama fina, brilho aveludado na borda e dobras do relevo original
+  const pano = (cor, map, escala = 46) => { const c = new THREE.Color(cor); return fino(new THREE.MeshPhysicalMaterial({ map: map || texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.35, 1.35), color: c.clone().multiplyScalar(1.22), roughness: 0.78, sheen: 0.35, sheenRoughness: 0.5, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.4) }), texMalha, escala, 0.42, 0.25); };
+  const mats = { Shirt: pano(camisa, texturaCamisa(numero)), Shorts: pano(calcao), Socks: pano(meia, null, 70),
+    Body: fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.2, 1.2), color: pele, roughness: 0.52, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xff8a66), specularIntensity: 0.75 }), texPoros, 34, 0.3, 0.45),        // pele: poros, suor irregular e leve luz avermelhada nas bordas
+    Shoes: fino(new THREE.MeshStandardMaterial({ map: texCorpo, normalMap: texRelevo, roughness: 0.45 }), texPoros, 60, 0.25, 0.6),
     Hair: new THREE.MeshStandardMaterial({ map: texCabelo, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 }) };
-  m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = o.name !== 'Hair'; o.receiveShadow = false; o.material = mats[o.name] || mats.Body; });
+  m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = o.name !== 'Hair'; o.receiveShadow = !!texRelevo; o.layers.enable(1); o.material = mats[o.name] || mats.Body; });
   m.userData.descartar = () => { for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
   return m;
 }

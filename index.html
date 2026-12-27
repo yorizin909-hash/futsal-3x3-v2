@@ -86,6 +86,8 @@
 import * as THREE from 'three';
 import { carregarAnimacoes, animacoesProntas, criarModelo, Animador } from './animacoes.js';
 import { criarArena } from './arena.js';
+import { criarRealismo, refletir } from './realismo.js';
+import { bolaPBR, metalEscovado, ruido } from './texturas.js';
 
 const isTouch = matchMedia('(pointer:coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
@@ -150,56 +152,58 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMapping = isTouch ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
+renderer.toneMappingExposure = isTouch ? 1.15 : 1.5;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.1, 260);
 camera.position.set(0, 13, 22);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); });
-
-// ---------- reflexo de ambiente gerado no código (sem baixar nada) ----------
-function makeEnvMap(){
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 256); grad.addColorStop(0, '#9db8e0'); grad.addColorStop(0.5, '#2a3a55'); grad.addColorStop(1, '#0b1220');
-  g.fillStyle = grad; g.fillRect(0, 0, 512, 256);
-  g.fillStyle = '#fff8e0'; for (let i = 0; i < 8; i++) g.fillRect(30 + i*62, 20, 34, 14);
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
-  const pm = new THREE.PMREMGenerator(renderer); const env = pm.fromEquirectangular(t).texture; pm.dispose(); return env;
-}
-scene.environment = makeEnvMap();
-scene.environmentIntensity = 0.55;
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); visual.tamanho(); });
 
 // ---------- ginásio (piso, luzes, arquibancada, telão e torcida) ----------
 const arena = criarArena({ scene, renderer, quadra: { W, L, GOAL_W }, leve: isTouch });
 const drawBoard = arena.placar;
+const visual = criarRealismo({ renderer, scene, camera, piso: arena.piso, leve: isTouch });
 
-// ---------- traves e rede ----------
-const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.25 });
-const netMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
-function makeNet(w, h, d){
-  const pts = [];
-  for (let i = 0; i <= 12; i++){ const x = -w/2 + w*i/12; pts.push(x,0,0, x,h,0, x,h,-d, x,0,-d*0.2); }
-  for (let j = 0; j <= 8; j++){ const y = h*j/8; pts.push(-w/2,y,0, -w/2,y,-d, w/2,y,-d, w/2,y,0, -w/2,y,-d, w/2,y,-d); }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return new THREE.LineSegments(geo, netMat);
+// ---------- traves (faixas pintadas e gastas) e rede trançada ----------
+const texTrave = (() => {
+  const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const g = c.getContext('2d'), s = ruido(n, 9, 5, 61);
+  g.fillStyle = '#ececea'; g.fillRect(0, 0, 64, n); g.fillStyle = '#b3191f'; g.fillRect(0, 0, 64, n/2);
+  for (let i = 0; i < 260; i++){ const x = Math.random()*64, y = Math.random()*n; g.fillStyle = s[(y | 0)*n + (x | 0)*4] > 0.5 ? 'rgba(70,72,76,.5)' : 'rgba(20,20,22,.16)'; g.fillRect(x, y, Math.random()*5, Math.random()*2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+})();
+const texMetal = metalEscovado();
+const postMat = comp => { const m = t => { const k = t.clone(); k.repeat.set(1, comp/0.4); k.needsUpdate = true; return k; }; return new THREE.MeshStandardMaterial({ map: m(texTrave), roughnessMap: m(texMetal.roughnessMap), normalMap: m(texMetal.normalMap), normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.75, metalness: 0.1 }); };
+const canoMat = new THREE.MeshStandardMaterial({ ...texMetal, color: 0xb9bfc7, metalness: 0.85, roughness: 0.8 });
+const texRede = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.lineCap = 'round';
+  for (const [w, k] of [[9, '#8d9299'], [5, '#f1f2ef']]){ g.strokeStyle = k; g.lineWidth = w; for (const [a, b, d, e] of [[0, 64, 64, 0], [64, 0, 128, 64], [128, 64, 64, 128], [64, 128, 0, 64]]){ g.beginPath(); g.moveTo(a, b); g.lineTo(d, e); g.stroke(); } }
+  g.fillStyle = '#f7f7f4'; for (const [x, y] of [[0, 64], [64, 0], [128, 64], [64, 128]]){ g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+})();
+const netMat = new THREE.MeshStandardMaterial({ map: texRede, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.9 });
+function makeNet(w, h, d){                                   // topo, fundo inclinado e laterais, com a barriga que o peso da rede faz
+  const pos = [], uv = [], topo = 0.65, malhaM = 0.13;
+  const face = (P, lu, lv, bx, bz) => { const N = 8, at = (u, v) => { const b = Math.sin(u*Math.PI)*Math.sin(v*Math.PI)*0.1, q = [0, 1, 2].map(k => (P[0][k]*(1 - u) + P[1][k]*u)*(1 - v) + (P[3][k]*(1 - u) + P[2][k]*u)*v); return [q[0] + bx*b, q[1] - (bx || bz ? 0 : b), q[2] + bz*b]; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]){ const u = (i + a)/N, v = (j + b)/N; pos.push(...at(u, v)); uv.push(u*lu/malhaM, v*lv/malhaM); } };
+  face([[-w/2, h, 0], [w/2, h, 0], [w/2, h, -topo], [-w/2, h, -topo]], w, topo, 0, 0);
+  face([[-w/2, h, -topo], [w/2, h, -topo], [w/2, 0, -d], [-w/2, 0, -d]], w, h*1.06, 0, -1);
+  for (const s of [-1, 1]) face([[s*w/2, h, 0], [s*w/2, h, -topo], [s*w/2, 0, -d], [s*w/2, 0, 0]], d*0.75, h, s, 0);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals(); return new THREE.Mesh(geo, netMat);
 }
+const cano = (a, b, pai) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), l = A.distanceTo(B), m = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, l, 10), canoMat); m.position.copy(A).lerp(B, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); m.castShadow = true; pai.add(m); };
 for (const e of [-1, 1]){
-  for (const s of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_H, 14), postMat); p.position.set(s*GOAL_W/2, GOAL_H/2, e*HZ); p.castShadow = true; scene.add(p); }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_W, 14), postMat); bar.rotation.z = Math.PI/2; bar.position.set(0, GOAL_H, e*HZ); scene.add(bar);
-  const net = makeNet(GOAL_W, GOAL_H, GOAL_D); net.position.set(0, 0, e*HZ); if (e === -1) net.rotation.y = Math.PI; scene.add(net);
+  const gol = new THREE.Group(); gol.position.z = e*HZ; if (e === 1) gol.rotation.y = Math.PI; scene.add(gol);
+  for (const s of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_H, 20), postMat(GOAL_H)); p.position.set(s*GOAL_W/2, GOAL_H/2, 0); p.castShadow = p.receiveShadow = true; gol.add(p); const x = s*GOAL_W/2; cano([x, GOAL_H, 0], [x, GOAL_H, -0.65], gol); cano([x, GOAL_H, -0.65], [x, 0.03, -GOAL_D], gol); cano([x, 0.03, -GOAL_D], [x, 0.03, 0], gol); }
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_W + 0.12, 20), postMat(GOAL_W)); bar.rotation.z = Math.PI/2; bar.position.y = GOAL_H; bar.castShadow = true; gol.add(bar);
+  cano([-GOAL_W/2, GOAL_H, -0.65], [GOAL_W/2, GOAL_H, -0.65], gol); cano([-GOAL_W/2, 0.03, -GOAL_D], [GOAL_W/2, 0.03, -GOAL_D], gol);
+  gol.add(makeNet(GOAL_W, GOAL_H, GOAL_D)); refletir(gol);
 }
 
 // ---------- bola ----------
-function ballTexture(){
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const g = c.getContext('2d'); g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#111827';
-  for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++){ const x = k*85 + (r % 2 ? 42 : 0), y = 40 + r*88; g.beginPath(); for (let i = 0; i < 5; i++){ const a = i*Math.PI*2/5 - Math.PI/2; g.lineTo(x + Math.cos(a)*24, y + Math.sin(a)*24); } g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 40, 28), new THREE.MeshPhysicalMaterial({ map: ballTexture(), roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 }));
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 48, 32), new THREE.MeshPhysicalMaterial({ ...bolaPBR(), roughness: 1, clearcoat: 0.25, clearcoatRoughness: 0.45 })); refletir(ball);
 ball.castShadow = true; ball.position.y = 0.2; scene.add(ball);
 const ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 }));
 ballShadow.rotation.x = -Math.PI/2; ballShadow.position.y = 0.015; scene.add(ballShadow);
@@ -232,12 +236,14 @@ function nameSprite(text, color){
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(1.9, 0.48, 1); s.renderOrder = 10; return s;
 }
 
+const contatoMat = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,4,12,.62)'); r.addColorStop(0.45, 'rgba(0,4,12,.24)'); r.addColorStop(1, 'rgba(0,4,12,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }); })();
 function makePlayer(side, idx, name, team, seed){
   const p = { team: side, idx, name, human: false, net: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), dir: 0,
     cd: 0, dribbleT: 0, slideT: 0, lockT: 0, stun: 0, spin: 1, gesto: null, saveT: 0, holdT: 0, defT: 0, passTarget: null, home: new THREE.Vector3() };
   const holder = new THREE.Group(), rig = modeloDoTime(team, idx, seed, side); holder.add(rig); p.rig = rig; p.anim = new Animador(rig, idx === 0);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.74, 36), new THREE.MeshBasicMaterial({ color: side === 0 ? 0x38bdf8 : 0xf87171, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
   ring.rotation.x = -Math.PI/2; ring.position.y = 0.02; holder.add(ring);
+  const contato = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), contatoMat); contato.rotation.x = -Math.PI/2; contato.position.y = 0.012; holder.add(contato);
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4), new THREE.MeshBasicMaterial({ color: 0xfde047 })); arrow.rotation.x = Math.PI; arrow.visible = false; holder.add(arrow); p.arrow = arrow;
   const label = nameSprite(name, side === 0 ? '#93c5fd' : '#fca5a5'); label.position.y = 2.35; holder.add(label);
   p.obj = holder; scene.add(holder); return p;
@@ -566,11 +572,14 @@ let menuPlayer = null, menuBall = null;
 function buildMenuStage(){
   const rig = modeloDoTime(state.teamA, 1, 0, 0); rig.scale.setScalar(2); menuStage.add(rig); menuPlayer = { rig, anim: new Animador(rig, false) };
   menuBall = new THREE.Mesh(new THREE.SphereGeometry(0.25, 36, 26), ball.material); menuBall.castShadow = true; menuBall.position.set(0.15, 0.25, 0.75); menuStage.add(menuBall);
-  const spot = new THREE.SpotLight(0xffffff, 260, 30, Math.PI/5, 0.7, 1.4); spot.position.set(3, 9, 7); spot.target = rig; menuStage.add(spot);
+  const spot = new THREE.SpotLight(0xfff0dc, 120, 30, Math.PI/5, 0.8, 1.4); spot.position.set(3, 9, 7); spot.target = rig; menuStage.add(spot);
   menuStage.position.set(0, 0, 0);
 }
 function setMenuCamera(){ const largo = innerWidth >= 900; camera.position.set(largo ? -0.4 : 1.2, 2.3, 7.4); camera.lookAt(largo ? -1.7 : 0, 1.75, 0); }
 function animateMenu(t, dt){ if (!menuPlayer) return; menuPlayer.rig.rotation.y = 0.15; menuPlayer.anim.atualizar(dt, 0, 0); }
+
+// a foto 360 da arena é tirada sem jogadores no caminho
+function medirLuz(){ const some = [menuStage, ball, ballShadow, ...players.map(p => p.obj)], antes = some.map(o => o.visible); some.forEach(o => o.visible = false); visual.medirAmbiente(); some.forEach((o, i) => o.visible = antes[i]); }
 
 // ---------- carregamento: a partida só começa com todas as animações prontas ----------
 let querJogar = false;
@@ -578,7 +587,7 @@ const elCarga = document.getElementById('carregando');
 function mostrarCarga(v){ elCarga.querySelector('.barra i').style.width = v*100 + '%'; document.getElementById('cargaTexto').textContent = 'Preparando os jogadores... ' + Math.floor(v*100) + '%'; }
 async function carregar(){
   document.getElementById('tentarDeNovo').style.display = 'none'; elCarga.querySelector('.barra').style.display = ''; mostrarCarga(0);
-  try { await carregarAnimacoes(mostrarCarga, isTouch); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); renderer.compile(scene, camera); if (querJogar) startSolo(); }
+  try { await carregarAnimacoes(mostrarCarga, isTouch); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); medirLuz(); renderer.compile(scene, camera); if (querJogar) startSolo(); }
   catch (e){ console.error(e); document.getElementById('cargaTexto').textContent = 'Não consegui carregar as animações'; elCarga.querySelector('.barra').style.display = 'none'; document.getElementById('tentarDeNovo').style.display = 'block'; }
 }
 document.getElementById('tentarDeNovo').onclick = carregar;
@@ -599,7 +608,7 @@ function loop(){
   if (state.mode === 'menu'){
     menuT += dt; menuStage.visible = true; ball.visible = false; ballShadow.visible = false;
     for (const p of players) p.obj.visible = false;
-    setMenuCamera(); animateMenu(menuT, dt); renderer.render(scene, camera); return;
+    setMenuCamera(); animateMenu(menuT, dt); visual.desenhar(); return;
   }
   menuStage.visible = false; ball.visible = true; ballShadow.visible = true; for (const p of players) p.obj.visible = true;
   if (!state.paused){
@@ -618,7 +627,7 @@ function loop(){
   updateCamera(dt);
   ballShadow.position.set(bs.pos.x, 0.015, bs.pos.z); ballShadow.scale.setScalar(Math.max(0.4, 1.2 - bs.pos.y*0.35));
   drawBoardIfChanged();
-  renderer.render(scene, camera);
+  visual.desenhar();
 }
 let lastBoard = '';
 function drawBoardIfChanged(){ const s = state.scoreA + '-' + state.scoreB + '-' + Math.ceil(state.timeLeft); if (s !== lastBoard){ lastBoard = s; drawBoard(state.teamA.short, state.teamB.short, state.scoreA, state.scoreB, fmt(state.timeLeft)); } }
@@ -634,7 +643,7 @@ function startSolo(){
   const nm = document.getElementById('nome').value.trim(); if (nm) NAMES_A[1] = nm.slice(0, 12);
   clearPlayers();
   for (let t = 0; t < 2; t++) for (let i = 0; i < 3; i++) players.push(makePlayer(t, i, (t === 0 ? NAMES_A : NAMES_B)[i], t === 0 ? state.teamA : state.teamB, t*3 + i));
-  state.myId = 1; state.mode = 'solo'; camFlip = 1; resetPositions(); arena.setTimes(state.teamA, state.teamB); lastBoard = ''; comecarIntro();
+  state.myId = 1; state.mode = 'solo'; camFlip = 1; resetPositions(); arena.setTimes(state.teamA, state.teamB); medirLuz(); lastBoard = ''; comecarIntro();
   document.getElementById('teamMenu').style.display = 'none'; document.body.classList.add('playing');
 }
 document.getElementById('startSolo').onclick = startSolo;
