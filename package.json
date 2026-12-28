@@ -5,11 +5,7 @@
   "scripts": {
     "start": "node server.js"
   },
-  "engines": {
-    "node": ">=20"
-  },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "ws": "^8.16.0"
   }
 }
