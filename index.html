@@ -62,7 +62,7 @@
     <p id="avisoOnline" role="status">Procurando o servidor online...</p>
   </section>
   <button class="bt persBt" id="abrePers"><b>Meu jogador</b><span id="persNome">Personalizar</span></button>
-  <div class="pe"><input type="text" id="nome" placeholder="Seu nome" aria-label="Seu nome" maxlength="12" autocomplete="off"><button class="bt fraco" id="abreConfig">Configurações</button><button class="bt fraco" id="abreDrib">Dribles</button></div>
+  <div class="pe"><input type="text" id="nome" placeholder="Seu nome" aria-label="Seu nome" maxlength="12" autocomplete="off"><button class="bt fraco" id="abreConfig">Configurações</button><button class="bt fraco" id="abreDrib">Dribles</button><button class="bt fraco" id="abreAmigos">Amigos</button></div>
 </main>
 
 <div class="tela" id="editor"><div id="edPalco" aria-hidden="true"></div>
@@ -92,7 +92,14 @@
 <div class="tela janela" id="salasTela"><div class="caixa"><h1>Salas abertas</h1><ul id="listaSalas"></ul><div class="acoes"><button class="bt" id="atualizaSalas">Atualizar</button><button class="bt fraco" data-fecha="salasTela">Voltar</button></div></div></div>
 
 <div class="tela janela" id="salaTela"><div class="caixa"><h1 id="salaTitulo"></h1><div class="codigo"><div><span>Código da sala</span><br><strong id="salaCodigo"></strong></div><button class="bt fraco" id="copiaCodigo">Copiar</button></div><p id="salaInfo" class="vazio"></p><ul id="vagas"></ul><p id="esperaDono" class="vazio" hidden>Esperando quem criou a sala começar a partida.</p>
-  <div class="acoes"><button class="bt" id="comecaSala">Começar partida</button><button class="bt fraco" id="trocaTimes">Trocar times</button><button class="bt fraco" id="sairSala">Sair da sala</button></div></div></div>
+  <div class="acoes"><button class="bt" id="comecaSala">Começar partida</button><button class="bt fraco" id="salaAmigos">Chamar amigos</button><button class="bt fraco" id="trocaTimes">Trocar times</button><button class="bt fraco" id="sairSala">Sair da sala</button></div></div></div>
+
+<div class="tela janela" id="amigosTela"><div class="caixa"><h1>Amigos</h1>
+  <div class="codigo"><div><span>Seu código de amigo</span><br><strong id="amMeu">...</strong></div><button class="bt fraco" id="amCopia">Copiar</button></div><p id="amEstado" class="vazio"></p>
+  <form id="formAmigo"><input type="text" id="amCodigo" placeholder="Código do amigo" aria-label="Código do amigo" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="bt">Adicionar</button></form><p id="amAviso" role="status"></p>
+  <h2 id="amPedidosT" hidden>Pedidos</h2><ul id="amPedidos" class="amigos"></ul><h2>Sua lista</h2><ul id="amLista" class="amigos"></ul>
+  <div class="acoes"><button class="bt fraco" data-fecha="amigosTela">Fechar</button></div></div></div>
+<div id="convite" role="alertdialog" aria-labelledby="conviteTxt"><b id="conviteTxt"></b><div><button class="bt" id="conviteSim">Entrar</button><button class="bt fraco" id="conviteNao">Agora não</button></div></div>
 
 <div class="tela janela" id="config"><div class="caixa"><h1>Configurações</h1>
   <div class="abas" role="tablist" aria-label="Configurações"><button role="tab" id="abaGraf" aria-controls="painelGraf">Gráficos</button><button role="tab" id="abaSom" aria-controls="painelSom">Som</button><button role="tab" id="abaTeclas" aria-controls="painelTeclas">Controles</button></div>
@@ -147,6 +154,7 @@
 <link rel="modulepreload" href="./interface.js">
 <link rel="modulepreload" href="./controles.js">
 <link rel="modulepreload" href="./rede.js">
+<link rel="modulepreload" href="./amigos.js">
 <link rel="modulepreload" href="./som.js">
 <link rel="modulepreload" href="./personagem.js">
 <link rel="modulepreload" href="./carreira.js">

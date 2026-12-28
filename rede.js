@@ -1,6 +1,7 @@
 // Conexao com o servidor de salas. Quem cria a sala simula a partida e envia fotos; os outros enviam os comandos.
+export const enderecoWs = () => new URL('./', location.href).href.replace(/^http/, 'ws');
 export function criarRede(ao){
-  let ws = null, pede = null; const url = () => new URL('./', location.href).href.replace(/^http/, 'ws');
+  let ws = null, pede = null; const url = enderecoWs;
   function manda(o){ if (ws?.readyState === 1) ws.send(typeof o === 'string' ? o : JSON.stringify(o)); }
   function abrir(primeira){
     if (ws?.readyState === 1){ manda(primeira); return; } pede = primeira; if (ws?.readyState === 0) return;
