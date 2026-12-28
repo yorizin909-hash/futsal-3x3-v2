@@ -5,14 +5,14 @@ import { ACOES, nomeTecla, teclaDe, definir, restaurar } from './controles.js';
 const $ = id => document.getElementById(id), cria = (tag, texto, classe) => { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (classe) e.className = classe; return e; };
 const GRAFICOS = [['Mínimo', 'Para computador fraco: imagem mais simples, sem reflexo no piso e torcida reduzida.'], ['Baixo', 'Leve, com brilho nas luzes. Sem reflexo e com menos torcida.'], ['Médio', 'Equilíbrio: reflexo no piso e sombras boas.'], ['Alto', 'Quase tudo ligado, com a imagem um pouco menos nítida que no Ultra.'], ['Ultra', 'Tudo no máximo: névoa, sombras em alta resolução e torcida cheia.']];
 
-export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualidade, nivel, congelar, menuDribles, rede, dentro, online }){
+export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualidade, nivel, congelar, menuDribles, rede, dentro, online, carreira = () => false, sairCarreira }){
   const brasao = (t, n = 256) => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(escudo(t), 0, 0, n, n); return c; };
   const mostra = (id, v) => $(id).classList.toggle('on', v), time = (liga, id) => LIGAS[liga].times.find(t => t.id === id) || LIGAS[liga].times[0];
   const nome = () => $('nome').value.trim().slice(0, 12); try { $('nome').value = localStorage.getItem('nome') || ''; } catch {} $('nome').onchange = () => { try { localStorage.setItem('nome', nome()); } catch {} };
 
   // ---------- menu e escolha dos times ----------
   const pick = { liga: 'lpf', a: null, b: null, vez: 0, sala: false };
-  function menu(){ for (const e of document.querySelectorAll('.tela.on')) if (e.id !== 'abertura') e.classList.remove('on'); $('persNome').textContent = [nome(), meuPersonagem() && 'camisa ' + meuPersonagem().numero].filter(Boolean).join(', ') || 'Personalizar'; mostra('menu', true); verOnline(); }
+  function menu(){ for (const e of document.querySelectorAll('.tela.on')) if (e.id !== 'abertura') e.classList.remove('on'); $('persNome').textContent = [nome(), meuPersonagem() && 'camisa ' + meuPersonagem().numero].filter(Boolean).join(', ') || 'Personalizar'; mostra('menu', true); return verOnline(); }
   function escolher(liga, sala = false){ if (pick.liga !== liga || !pick.a){ [pick.a, pick.b] = LIGAS[liga].inicial; } pick.liga = liga; pick.sala = sala; pick.vez = 0; const L = LIGAS[liga], m = $('teamMenu'); m.classList.remove('lpf', 'lbf'); m.classList.add(liga); m.querySelector('header img').src = 'assets/' + liga + '.webp'; $('ligaNome').textContent = L.nome; $('startSolo').textContent = sala ? 'Confirmar times' : 'Jogar'; mostra('menu', false); mostra('salaTela', false); mostra('teamMenu', true); m.scrollTop = 0; grade(); }
   function grade(){
     const L = LIGAS[pick.liga]; ['a', 'b'].forEach((k, i) => { const t = time(pick.liga, pick[k]), b = $('duelo' + k.toUpperCase()), d = cria('div'); d.append(cria('small', i ? 'Adversário' : 'Seu time'), cria('b', t.name), cria('small', t.country)); b.replaceChildren(brasao(t), d); b.style.setProperty('--c1', t.c1); b.classList.toggle('vez', pick.vez === i); b.setAttribute('aria-pressed', pick.vez === i); });
@@ -44,7 +44,7 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
   }
   $('copiaCodigo').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText(salaAtual.codigo); ok = true; } catch {} $('copiaCodigo').textContent = ok ? 'Copiado' : 'Anote o código'; setTimeout(() => $('copiaCodigo').textContent = 'Copiar', 1600); };
   $('trocaTimes').onclick = () => escolher(salaAtual.liga, true); $('comecaSala').onclick = () => rede.manda({ t: 'comecar' });
-  function deixar(msg, erro){ salaAtual = null; rede.fechar(); mostra('salaTela', false); mostra('teamMenu', false); menu(); if (msg) setTimeout(() => aviso(msg, erro), 300); }
+  function deixar(msg, erro){ salaAtual = null; rede.fechar(); mostra('salaTela', false); mostra('teamMenu', false); menu().then(() => { if (msg) aviso(msg, erro); }); }
   $('sairSala').onclick = () => deixar();
   for (const b of document.querySelectorAll('[data-fecha]')) b.onclick = () => mostra(b.dataset.fecha, false);
 
@@ -61,8 +61,8 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
   function teclas(){ $('listaTeclas').replaceChildren(...ACOES.map(([c, n]) => { const d = cria('div'), b = cria('button', capturando === c ? 'Aperte...' : nomeTecla(teclaDe(c)), 'tecla' + (capturando === c ? ' espera' : '')); b.type = 'button'; b.setAttribute('aria-label', `${n}: tecla ${nomeTecla(teclaDe(c))}. Clique para mudar.`); b.onclick = () => { capturando = c; teclas(); $('teclaAviso').textContent = `Aperte a nova tecla para "${n}".`; }; d.append(cria('span', n), b); return d; })); }
   addEventListener('keydown', e => { if (!capturando) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; const c = capturando, troca = definir(c, e.code); capturando = null; $('teclaAviso').textContent = troca ? `Essa tecla era de "${troca}", então as duas trocaram.` : 'Tecla salva.'; teclas(); aoMudarTeclas(); }, true);
   $('teclasPadrao').onclick = () => { restaurar(); capturando = null; teclas(); aoMudarTeclas(); $('teclaAviso').textContent = 'Controles de fábrica restaurados.'; };
-  function config(v = !$('config').classList.contains('on')){ if (v === $('config').classList.contains('on')) return; capturando = null; $('teclaAviso').textContent = 'Clique em uma tecla para trocar.'; mostra('config', v); $('config').classList.toggle('dentro', dentro()); if (v){ pintaGrafico(); $('abaTeclas').hidden = dentro(); aba('Graf'); $('fechaConfig').focus({ preventScroll: true }); } else document.activeElement?.blur(); congelar(v); }
-  $('abreConfig').onclick = () => config(true); $('fechaConfig').onclick = () => config(false); $('sairJogo').onclick = () => { config(false); sairDoJogo(); }; $('abreDrib').onclick = () => menuDribles(true);
+  function config(v = !$('config').classList.contains('on')){ if (v === $('config').classList.contains('on')) return; capturando = null; $('teclaAviso').textContent = 'Clique em uma tecla para trocar.'; mostra('config', v); $('config').classList.toggle('dentro', dentro()); if (v){ $('sairJogo').textContent = carreira() ? 'Abandonar a partida' : 'Sair para o menu principal'; pintaGrafico(); $('abaTeclas').hidden = dentro(); aba('Graf'); $('fechaConfig').focus({ preventScroll: true }); } else document.activeElement?.blur(); congelar(v); }
+  $('abreConfig').onclick = () => config(true); $('fechaConfig').onclick = () => config(false); $('sairJogo').onclick = () => { config(false); if (carreira()) return sairCarreira(); sairDoJogo(); }; $('abreDrib').onclick = () => menuDribles(true);
   function sairDoJogo(){ const on = online(); sair(); if (on) deixar(); else menu(); }
   let nFps = 0, tFps = 0; const fps = dt => { nFps++; tFps += dt; if (tFps > 0.5){ if ($('config').classList.contains('on')) $('fps').textContent = Math.round(nFps/tFps) + ' quadros por segundo'; nFps = tFps = 0; } };
   const mudancas = []; const aoMudarTeclas = () => { mudancas.forEach(f => f()); ajuda(); };
@@ -80,7 +80,7 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
   let br = false; const pontos = q => '<i></i>'.repeat(q);
   function placar(A, B, liga){ br = liga === 'lbf'; $('hud').classList.toggle('on', !br); $('hudBr').classList.toggle('on', br); [['A', A], ['B', B]].forEach(([k, t]) => { $('tn' + k).textContent = $('br' + k).querySelector('b').textContent = t.short; const claro = c => parseInt(c.slice(1, 3), 16) + parseInt(c.slice(3, 5), 16) + parseInt(c.slice(5, 7), 16) > 640; $('lado' + k).querySelector('i').style.background = claro(t.c1) ? t.c2 : t.c1; $('br' + k).querySelector('i').style.background = `linear-gradient(90deg,${t.c1} 0 33%,${t.c2} 33% 67%,${t.c1} 67%)`; $('f' + k).innerHTML = $('bf' + k).innerHTML = pontos(4); }); }
   return {
-    menu, sala, deixar, aviso, config, entrada, progressoEntrada, placar, fps, brasao, mudancas, nome, get salaAtual(){ return salaAtual; }, get configAberta(){ return $('config').classList.contains('on'); },
+    mostra, cria, menu, sala, deixar, aviso, config, entrada, progressoEntrada, placar, fps, brasao, mudancas, nome, get salaAtual(){ return salaAtual; }, get configAberta(){ return $('config').classList.contains('on'); },
     erro(msg, senha){ if ($('criarTela').classList.contains('on')) $('salaErro').textContent = msg; else { aviso(msg, true); if (senha) $('senha').focus(); } },
     abertura(v, t){ $('abertura').querySelector('.barraC i').style.transform = `scaleX(${v})`; $('abPorc').textContent = Math.round(v*100) + '%'; if (t) $('abTexto').textContent = t; },
     pronto(){ const a = $('abertura'); if (!a.classList.contains('on')) return; menu(); a.classList.add('sai'); setTimeout(() => a.classList.remove('on', 'sai'), 450); },

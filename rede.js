@@ -12,6 +12,6 @@ export function criarRede(ao){
   return {
     abrir, manda,
     fechar(){ const w = ws; ws = null; w?.close(); },
-    async salas(){ const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch('salas', { signal: c.signal, cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j.online ? j.salas : null; } catch { return null; } finally { clearTimeout(t); } }
+    async salas(resta = 2){ const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch('salas', { signal: c.signal, cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j.online ? j.salas : null; } catch { return c.signal.aborted && resta > 0 ? this.salas(resta - 1) : null; } finally { clearTimeout(t); } }
   };
 }
