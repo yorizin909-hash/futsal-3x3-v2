@@ -1,10 +1,10 @@
 // Identidade da Liga Premier de Futsal: fonte, logo da liga, patrocinadores e clubes. Todas as marcas e clubes sao ficticios.
 export const FONTE = 'LPF';
 export const fonte = n => `400 ${n}px ${FONTE}`;
-export let logoLPF = null;
+export let logoLPF = null, logoGrande = null;
 export async function carregarMarcas(){
   const f = new FontFace(FONTE, await (await fetch('assets/fonte.woff2')).arrayBuffer()); await f.load(); document.fonts.add(f);
-  logoLPF = new Image(); logoLPF.src = 'assets/lpf.webp'; await logoLPF.decode();
+  logoLPF = new Image(); logoLPF.src = 'assets/lpf.webp'; logoGrande = new Image(); logoGrande.src = 'assets/lpf_g.webp'; await Promise.all([logoLPF.decode(), logoGrande.decode()]);
 }
 const lum = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16)*0.299 + (n >> 8 & 255)*0.587 + (n & 255)*0.114)/255; };
 export const contraste = c => lum(c) > 0.55 ? '#0b1220' : '#ffffff';
@@ -80,11 +80,11 @@ const FORMAS = [
 const cacheEsc = new Map();
 export function escudo(t){                                    // canvas 256 x 256
   if (cacheEsc.has(t.id + t.c1)) return cacheEsc.get(t.id + t.c1);
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.translate(128, 126); g.scale(2.02, 2.02);
+  const c = document.createElement('canvas'); c.width = c.height = 768; const g = c.getContext('2d'); g.scale(3, 3); g.translate(128, 126); g.scale(2.02, 2.02);
   const ouro = '#e8c25a', forma = FORMAS[t.forma], escuro = lum(t.c1) < lum(t.c2) ? t.c1 : t.c2, claro = escuro === t.c1 ? t.c2 : t.c1; forma(g); g.fillStyle = escuro; g.fill(); g.save(); g.clip(); const baixa = t.forma >= 2 ? 9 : 0; g.fillStyle = claro; g.fillRect(-60, -60, 120, 27 + baixa); g.globalAlpha = 0.16; g.fillStyle = '#fff'; g.fillRect(0, -33 + baixa, 60, 120); g.globalAlpha = 1; g.restore();
   g.lineWidth = 6; g.strokeStyle = '#0a0f1c'; forma(g); g.stroke(); g.lineWidth = 3; g.strokeStyle = ouro; forma(g); g.stroke();
   g.fillStyle = contraste(claro); g.font = fonte(17); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.short, 0, -40 + baixa*0.6);
-  const s = document.createElement('canvas'); s.width = s.height = 200; const q = s.getContext('2d'); q.translate(100, 100); q.scale(1.9, 1.9); q.fillStyle = q.strokeStyle = lum(escuro) > 0.55 ? '#0b1220' : lum(claro) > 0.3 ? claro : '#fff'; S[t.simbolo](q); g.drawImage(s, -29 + baixa*0.3, -26 + baixa*0.6, 60 - baixa*0.6, 60 - baixa*0.6);
+  const s = document.createElement('canvas'); s.width = s.height = 600; const q = s.getContext('2d'); q.translate(300, 300); q.scale(5.7, 5.7); q.fillStyle = q.strokeStyle = lum(escuro) > 0.55 ? '#0b1220' : lum(claro) > 0.3 ? claro : '#fff'; S[t.simbolo](q); g.drawImage(s, -29 + baixa*0.3, -26 + baixa*0.6, 60 - baixa*0.6, 60 - baixa*0.6);
   cacheEsc.set(t.id + t.c1, c); return c;
 }
 
@@ -108,10 +108,16 @@ const BLOCOS = [[0, 150, 305, 372, 1], [445, 610, 245, 414, 1], [305, 385, 175, 
 export function pintarCamisa(g, base, { time, numero, nome, goleiro, alterna, semMarcas }){    // g ja em coordenadas 1024 em pe; base = textura original em pe
   const c1 = goleiro || time.c1, c2 = goleiro ? '#0b1220' : time.c2, tinta = contraste(c1), dupla = !goleiro && ['listras', 'listrasFinas', 'aros', 'faixaCentral'].includes(time.padrao);
   g.fillStyle = c1; g.fillRect(0, 0, 1024, 1024); if (!goleiro) for (const [x, y, w, h, k] of BLOCOS){ g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); PADROES[time.padrao](g, x === 0 ? 15 : x, y, x === 0 ? 300 : x === 445 ? 230 : w, h, c2, k); g.restore(); } else for (const [x, y, w, h] of BLOCOS){ const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, '#00000000'); q.addColorStop(1, '#00000066'); g.fillStyle = q; g.fillRect(x, y, w, h); }
+  { const tom = lum(c1) > 0.5 ? '0,0,0' : '255,255,255', det = goleiro ? '#0b1220' : c2;                     // acabamento: estampa sublimada, gola, punhos, vivos, telas laterais e costuras
+    g.save(); g.beginPath(); for (const [x, y, w, h] of BLOCOS) g.rect(x, y, w, h); g.clip(); g.strokeStyle = `rgba(${tom},.055)`; g.lineWidth = 3; const est = time.n % 4; for (let i = -40; i < 80; i++){ g.beginPath(); if (est === 0){ g.moveTo(i*26, 0); g.lineTo(i*26 + 700, 1024); } else if (est === 1){ for (let y = 0; y <= 1024; y += 16) g.lineTo(i*22 + ((y/16) % 2)*11, y); } else if (est === 2) g.arc(i*36 % 1024, (i*131) % 1024, 34, 0, 7); else { g.moveTo(i*30, 0); g.lineTo(i*30 - 420, 1024); g.moveTo(i*30, 0); g.lineTo(i*30 + 420, 1024); } g.stroke(); }
+    for (const x of [6, 268, 450, 652]) for (let y = 300; y < 1000; y += 5) for (let k = 0; k < 24; k += 5){ g.fillStyle = `rgba(${tom},.16)`; g.fillRect(x + k + (y % 2)*2, y, 2, 2); }
+    g.fillStyle = det; for (const [cx, y, rx, ry] of [[170, 150, 74, 42], [560, 628, 78, 24]]){ g.beginPath(); g.ellipse(cx, y, rx, ry, 0, 0, TAU); g.fill(); } g.fillRect(0, 502, 300, 7); g.fillRect(440, 1000, 260, 7);
+    if (!goleiro) for (const [x, y, w] of [[305, 432, 175], [860, 590, 164]]){ g.fillStyle = det; g.fillRect(x, y + (x > 600 ? 86 : 78), w, 9); }
+    g.setLineDash([3, 2.4]); g.lineWidth = 0.9; g.strokeStyle = `rgba(${tom},.34)`; for (const [a, b, c, d] of [[20, 214, 90, 172], [250, 172, 318, 214], [470, 668, 505, 640], [615, 640, 650, 668], [0, 497, 300, 497], [440, 995, 700, 995]]){ g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); } g.restore(); g.setLineDash([]); }
   g.globalCompositeOperation = 'multiply'; g.drawImage(base, 0, 0, 1024, 1024); g.globalCompositeOperation = 'source-over';
   const texto = (s, x, y, n, larg) => { g.font = fonte(n); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if (dupla){ g.lineWidth = n*0.13; g.strokeStyle = contraste(tinta); g.strokeText(s, x, y, larg); } g.fillStyle = tinta; g.fillText(s, x, y, larg); };
   const selo = (m, x, y, w, h) => { const M = MARCAS[m]; if (dupla){ g.fillStyle = c1; g.beginPath(); g.roundRect(x - w/2 - 7, y - h/2 - 4, w + 14, h + 8, 5); g.fill(); } const mesma = Math.abs(lum(M.ac) - lum(c1)) < 0.42; marca(g, M, x, y, w, h, { cor: tinta, ac: mesma ? tinta : M.ac }); };
   if (semMarcas){ g.drawImage(logoLPF, 193, 240, 60, 60); texto('ÁRBITRO', 560, 720, 34, 170); return; }
-  selo(alterna ? time.reserva : time.master, 171, 356, 184, 50); g.drawImage(escudo(time), 197, 244, 52, 52); g.drawImage(logoLPF, 92, 246, 46, 46);
-  texto(String(nome).toUpperCase(), 560, 694, 25, 150); texto(numero, 560, 780, 132); selo(time.costas, 560, 876, 150, 26); selo(time.manga, 382, 470, 84, 24); selo(time.manga, 925, 632, 84, 24); g.drawImage(logoLPF, 360, 410, 44, 44);
+  selo(alterna ? time.reserva : time.master, 171, 356, 184, 50); g.drawImage(escudo(time), 197, 244, 52, 52); g.drawImage(logoGrande, 92, 246, 46, 46);
+  texto(String(nome).toUpperCase(), 560, 694, 25, 150); texto(numero, 560, 780, 132); selo(time.costas, 560, 876, 150, 26); selo(time.manga, 382, 470, 84, 24); selo(time.manga, 925, 632, 84, 24); g.drawImage(logoGrande, 360, 410, 44, 44);
 }

@@ -2,7 +2,7 @@
 // criarArena() monta a cena e devolve { setTimes, placar, festa, atualizar }.
 import * as THREE from 'three';
 import { concreto as texConcreto, metalEscovado, plastico, tabuas, ruido, cinza } from './texturas.js';
-import { fonte, MARCAS, marca, liga, escudo, logoLPF, contraste } from './marcas.js';
+import { fonte, MARCAS, marca, liga, escudo, logoLPF, logoGrande, contraste } from './marcas.js';
 import { materialTorcida, pessoas, bandeirinhas, bandeirao, sinalizadores, corViva } from './torcida.js';
 import { mergeGeometries } from './lib/BufferGeometryUtils.js';
 
@@ -21,39 +21,39 @@ export function criarArena({ scene, renderer, quadra, leve }){
   // ---------- luz: refletores no teto, vindos do lado da camera para nao estourar o brilho do piso ----------
   scene.background = new THREE.Color(0x05070d); 
   scene.add(new THREE.HemisphereLight(0xe6eeff, 0x20293a, leve ? 0.95 : 0.3));
-  const key = new THREE.DirectionalLight(0xfff3e0, 2.1); key.position.set(9, 28, 12); key.castShadow = true;
-  key.shadow.mapSize.setScalar(leve ? 1024 : 2048); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 22, bottom: -22, near: 1, far: 60 });
+  const key = new THREE.DirectionalLight(0xfffaf2, 2.5); key.position.set(9, 28, 12); key.castShadow = true;
+  key.shadow.mapSize.setScalar(4096); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 22, bottom: -22, near: 1, far: 60 });
   key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02; key.shadow.radius = leve ? 3 : 5; key.layers.enable(1); scene.add(key);
   const recorte = new THREE.DirectionalLight(0xdce8ff, leve ? 0.8 : 1.15); recorte.position.set(-13, 24, 5); recorte.layers.enable(1); scene.add(recorte);
   if (!leve){                                                // segunda fileira de refletores: sombras cruzadas, como em ginasio de verdade
-    recorte.castShadow = true; recorte.shadow.mapSize.setScalar(2048); Object.assign(recorte.shadow.camera, { left: -13, right: 13, top: 22, bottom: -22, near: 1, far: 60 }); recorte.shadow.bias = -0.0003; recorte.shadow.normalBias = 0.02; recorte.shadow.radius = 7;
+    recorte.castShadow = true; recorte.shadow.mapSize.setScalar(4096); Object.assign(recorte.shadow.camera, { left: -13, right: 13, top: 22, bottom: -22, near: 1, far: 60 }); recorte.shadow.bias = -0.0003; recorte.shadow.normalBias = 0.02; recorte.shadow.radius = 7;
   }
 
   // ---------- piso: tabuas de madeira pintadas, com veios, juntas, riscos de tenis e marcas de uso ----------
-  const PX = leve ? 1 : 2, c = tela(1024*PX, 1944*PX), g = c.getContext('2d'), acaso = (a, b) => a + Math.random()*(b - a), { normalMap: nTab, veio } = tabuas(); g.scale(PX, PX);
-  const AZUL = '#2566a8', AREA = '#12325f', linha = (a, b, f, e) => { g.fillStyle = f; g.fillRect(a, b, 6.1, e); };
-  g.fillStyle = AZUL; g.fillRect(0, 0, 1024, 1944);
-  g.fillStyle = AREA; for (const [y, a] of [[24, 0], [1920, Math.PI]]){ g.beginPath(); g.arc(512, y, 300, a, a + Math.PI); g.fill(); }
-  g.beginPath(); g.arc(512, 972, 140, 0, 7); g.fill();
-  g.fillStyle = 'rgba(236,240,245,.5)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(512, 972); g.rotate(-Math.PI/2); g.globalAlpha = 0.95; g.drawImage(logoLPF, -118, -128, 236, 236); g.restore(); for (const [y, m] of [[500, 3], [1444, 9]]){ g.save(); g.translate(512, y); g.rotate(-Math.PI/2); g.globalAlpha = 0.62; marca(g, MARCAS[m], 0, 0, 300, 62, { cor: '#ffffff', ac: '#ffffff' }); g.restore(); }
-  g.strokeStyle = g.fillStyle = '#e9ebe8'; g.lineWidth = 5; g.strokeRect(24, 24, 976, 1896);
+  const MG = 1, MF = 1.5, MX = 51.2, MY = 76.8, TW = 1024 + MX*2, TH = 1944 + MY*2, PX = Math.min(4, Math.min(8192, renderer.capabilities.maxTextureSize)/TH), c = tela(TW*PX | 0, TH*PX | 0), g = c.getContext('2d'), acaso = (a, b) => a + Math.random()*(b - a), { normalMap: nTab, veio } = tabuas(); g.scale(PX, PX); g.translate(MX, MY);
+  const linha = (a, b, f, e) => { g.fillStyle = f; g.fillRect(a, b, 6.1, e); };
+  // assoalho de bordo envernizado: cada tabua tem seu tom, com veios compridos, nos e juntas
+  const TONS = ['#c99a62', '#d2a56d', '#bd8c54', '#d8ae78', '#c4935a', '#b98650', '#cfa068', '#dab482']; g.fillStyle = TONS[0]; g.fillRect(-MX, -MY, TW, TH);
+  for (let i = -8; i < 168; i++) for (let y = -MY - acaso(0, 90); y < 1944 + MY;){ const e = acaso(70, 125), x = i*6.4; linha(x, y, TONS[Math.random()*8 | 0], e); g.save(); g.beginPath(); g.rect(x, y, 6.4, e); g.clip(); for (let k = 0; k < 9; k++){ g.strokeStyle = `rgba(${Math.random() < 0.7 ? '96,56,24' : '240,208,160'},${acaso(0.08, 0.26)})`; g.lineWidth = acaso(0.15, 0.6); const a = x + acaso(0, 6.4), b = acaso(-1.6, 1.6); g.beginPath(); g.moveTo(a, y); g.bezierCurveTo(a + b, y + e*0.3, a - b, y + e*0.7, a + b*0.5, y + e); g.stroke(); } if (Math.random() < 0.035){ const nx = x + acaso(2, 4.4), ny = y + acaso(10, e - 10); for (let k = 4; k > 0; k--){ g.fillStyle = `rgba(82,44,18,${0.16 + (4 - k)*0.1})`; g.beginPath(); g.ellipse(nx, ny, k*0.42, k*0.95, 0, 0, 7); g.fill(); } } g.restore(); g.fillStyle = 'rgba(52,28,10,.6)'; g.fillRect(x, y - 0.35, 6.4, 0.6); y += e; }
+  g.fillStyle = 'rgba(236,240,245,.5)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(512, 972); g.rotate(-Math.PI/2); g.globalAlpha = 0.95; g.drawImage(logoGrande, -126, -134, 252, 252); g.restore(); for (const [y, m] of [[500, 3], [1444, 9]]){ g.save(); g.translate(512, y); g.rotate(-Math.PI/2); g.globalAlpha = 0.55; marca(g, MARCAS[m], 0, 0, 300, 62, { cor: '#4a2a12', ac: '#4a2a12' }); g.restore(); }
+  g.strokeStyle = g.fillStyle = '#fbfaf5'; g.lineWidth = 5.5; g.strokeRect(24, 24, 976, 1896);
   g.beginPath(); g.moveTo(24, 972); g.lineTo(1000, 972); g.stroke(); g.beginPath(); g.arc(512, 972, 140, 0, 7); g.stroke();
   for (const [y, a] of [[24, 0], [1920, Math.PI]]){ g.beginPath(); g.arc(512, y, 300, a, a + Math.PI); g.stroke(); }
   for (const y of [312, 1632, 972]){ g.beginPath(); g.arc(512, y, 6, 0, 7); g.fill(); }
-  for (let i = 0; i < 160; i++) for (let y = -acaso(0, 90); y < 1944;){ const e = acaso(70, 125); linha(i*6.4 + 0.15, y, Math.random() < 0.5 ? `rgba(255,255,255,${acaso(0, 0.05)})` : `rgba(4,10,24,${acaso(0, 0.13)})`, e - 0.4); g.fillStyle = 'rgba(3,8,18,.35)'; g.fillRect(i*6.4, y - 0.4, 6.4, 0.6); y += e; }
-  g.fillStyle = 'rgba(3,8,18,.28)'; for (let i = 0; i <= 160; i++) g.fillRect(i*6.4 - 0.25, 0, 0.5, 1944);
-  g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.4; const pv = g.createPattern(veio, 'repeat'); pv.setTransform(new DOMMatrix().scale(0.1)); g.fillStyle = pv; g.fillRect(0, 0, 1024, 1944); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  const cR = tela(1024, 1944), gR = cR.getContext('2d'); gR.fillStyle = 'rgb(0,74,0)'; gR.fillRect(0, 0, 1024, 1944);
+  g.fillStyle = 'rgba(52,28,10,.42)'; for (let i = -8; i <= 168; i++) g.fillRect(i*6.4 - 0.2, -MY, 0.4, TH);
+  g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.42; const pv = g.createPattern(veio, 'repeat'); pv.setTransform(new DOMMatrix().scale(0.1)); g.fillStyle = pv; g.fillRect(-MX, -MY, TW, TH); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  const cR = tela(TW*2 | 0, TH*2 | 0), gR = cR.getContext('2d'); gR.scale(2, 2); gR.translate(MX, MY); gR.fillStyle = 'rgb(0,66,0)'; gR.fillRect(-MX, -MY, TW, TH);
+  g.fillStyle = 'rgba(58,28,8,.42)'; g.beginPath(); g.rect(-MX, -MY, TW, TH); g.rect(24 - 2.7, 24 - 2.7, 981.4, 1901.4); g.fill('evenodd');      // fora das linhas a madeira e mais escura
   const manchas = (q, n, r0, r1, f) => { for (let i = 0; i < n; i++){ const x = acaso(0, 1024), y = acaso(0, 1944), r = acaso(r0, r1), gr = q.createRadialGradient(x, y, 0, x, y, r), [a, b] = f(); gr.addColorStop(0, a); gr.addColorStop(1, b); q.fillStyle = gr; q.fillRect(x - r, y - r, r*2, r*2); } };
   manchas(gR, 260, 20, 130, () => Math.random() < 0.6 ? [`rgba(0,150,0,${acaso(0.08, 0.4)})`, 'rgba(0,150,0,0)'] : [`rgba(0,40,0,${acaso(0.1, 0.4)})`, 'rgba(0,40,0,0)']);
-  manchas(g, 90, 30, 150, () => [`rgba(5,12,26,${acaso(0.02, 0.1)})`, 'rgba(5,12,26,0)']);
+  manchas(g, 90, 30, 150, () => [`rgba(70,38,14,${acaso(0.02, 0.09)})`, 'rgba(70,38,14,0)']);
   for (let i = 0; i < 900; i++){                             // riscos: borracha escura na cor, fosco na rugosidade; mais uso no meio e nas areas
     const x = 512 + (Math.random() + Math.random() - 1)*480, y = Math.random() < 0.5 ? acaso(30, 1914) : (Math.random() < 0.5 ? 180 : 1764) + acaso(-170, 170), a = acaso(0, 7), e = acaso(5, 34), dobra = acaso(-9, 9), f = q => { q.beginPath(); q.moveTo(x, y); q.quadraticCurveTo(x + Math.cos(a)*e/2 - Math.sin(a)*dobra, y + Math.sin(a)*e/2 + Math.cos(a)*dobra, x + Math.cos(a)*e, y + Math.sin(a)*e); q.stroke(); };
-    if (i % 2){ g.lineWidth = acaso(0.5, 1.9); g.strokeStyle = `rgba(10,12,18,${acaso(0.06, 0.3)})`; f(g); } gR.lineWidth = acaso(0.6, 3); gR.strokeStyle = `rgba(0,190,0,${acaso(0.15, 0.6)})`; f(gR);
+    if (i % 2){ g.lineWidth = acaso(0.5, 1.9); g.strokeStyle = `rgba(30,20,14,${acaso(0.05, 0.24)})`; f(g); } gR.lineWidth = acaso(0.6, 3); gR.strokeStyle = `rgba(0,190,0,${acaso(0.15, 0.6)})`; f(gR);
   }
-  const mAO = g.createLinearGradient(0, 0, 1024, 0); mAO.addColorStop(0, 'rgba(0,4,12,.5)'); mAO.addColorStop(0.03, 'rgba(0,4,12,0)'); mAO.addColorStop(0.97, 'rgba(0,4,12,0)'); mAO.addColorStop(1, 'rgba(0,4,12,.5)'); g.fillStyle = mAO; g.fillRect(0, 0, 1024, 1944);
-  nTab.repeat.set(10, 19); nTab.anisotropy = 16; const tR = new THREE.CanvasTexture(cR); tR.anisotropy = 8;
-  const piso = add(new THREE.PlaneGeometry(W, L), new THREE.MeshStandardMaterial({ map: textura(c, { anisotropy: 16 }), normalMap: nTab, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: tR, roughness: 1, envMapIntensity: leve ? 1 : 0.55 })); piso.rotation.x = -Math.PI/2; piso.receiveShadow = true;
+  const mAO = g.createLinearGradient(-MX, 0, 1024 + MX, 0); mAO.addColorStop(0, 'rgba(46,24,8,.45)'); mAO.addColorStop(0.03, 'rgba(46,24,8,0)'); mAO.addColorStop(0.97, 'rgba(46,24,8,0)'); mAO.addColorStop(1, 'rgba(46,24,8,.45)'); g.fillStyle = mAO; g.fillRect(-MX, -MY, TW, TH);
+  nTab.repeat.set(11, 20.5); nTab.anisotropy = 16; const tR = new THREE.CanvasTexture(cR); tR.anisotropy = 8;
+  const piso = add(new THREE.PlaneGeometry(W + MG*2, L + MF*2), new THREE.MeshStandardMaterial({ map: textura(c, { anisotropy: 16 }), normalMap: nTab, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: tR, roughness: 1, envMapIntensity: leve ? 1 : 0.55 })); piso.rotation.x = -Math.PI/2; piso.receiveShadow = true;
   const met = (t, x, y) => { const k = t.clone(); k.repeat.set(x, y); k.needsUpdate = true; return k; };
   const fora = add(new THREE.PlaneGeometry(W + 16, L + 16), M(0x4a5568, { map: met(tConc.map, 9, 14), normalMap: met(tConc.normalMap, 9, 14), normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: met(tConc.roughnessMap, 9, 14), roughness: 0.8 }), 0, -0.01); fora.rotation.x = -Math.PI/2; fora.receiveShadow = true;
 
@@ -76,11 +76,11 @@ export function criarArena({ scene, renderer, quadra, leve }){
     const p = add(geo, matLed, x, H_LED/2 + 0.02, z); p.rotation.y = giro;
     const b = add(new THREE.BoxGeometry(comp, H_LED, 0.22), caixa, x - Math.sin(giro)*0.12, H_LED/2, z - Math.cos(giro)*0.12); b.rotation.y = giro;
   };
-  placa(L, -HX - 0.01, 0, Math.PI/2); const meio = 3.6, ponta = (L - meio)/2; for (const s of [-1, 1]) placa(ponta, HX + 0.01, s*(meio + ponta)/2, -Math.PI/2);
-  const antesPortao = arena.children.length; placa(meio, HX + 0.01, 0, -Math.PI/2); const portao = arena.children.slice(antesPortao);
-  const aberto = v => portao.forEach(o => { o.position.z = v*3.7; o.position.x = HX + 0.01 + (o.geometry.type === 'BoxGeometry' ? 0.12 : 0) + (v > 0.001 ? 0.28 : 0); });
-  const pes = []; for (let z = -HZ + 1; z < HZ; z += 2) for (const s of [-1, 1]) if (s < 0 || Math.abs(z) > 2) pes.push([s*(HX + 0.42), z, s]);
-  const lado = (W - GOAL_W - 0.6)/2; for (const s of [-1, 1]) for (const e of [-1, 1]) placa(lado, s*(GOAL_W/2 + 0.3 + lado/2), e*(HZ + 0.01), e < 0 ? 0 : Math.PI);
+  const XP = HX + MG, LP = L + MF*2; placa(LP, -XP - 0.01, 0, Math.PI/2); const meio = 3.6, ponta = (LP - meio)/2; const antesPerto = arena.children.length; for (const s of [-1, 1]) placa(ponta, XP + 0.01, s*(meio + ponta)/2, -Math.PI/2);
+  const antesPortao = arena.children.length; placa(meio, XP + 0.01, 0, -Math.PI/2); const portao = arena.children.slice(antesPortao), placasPerto = arena.children.slice(antesPerto);
+  const aberto = v => portao.forEach(o => { o.position.z = v*3.7; o.position.x = XP + 0.01 + (o.geometry.type === 'BoxGeometry' ? 0.12 : 0) + (v > 0.001 ? 0.28 : 0); });
+  const pes = []; for (let z = -HZ + 1; z < HZ; z += 2) for (const s of [-1, 1]) if (s < 0 || Math.abs(z) > 2) pes.push([s*(XP + 0.42), z, s]);
+  for (const e of [-1, 1]) placa(W + MG*2, 0, e*(HZ + MF + 0.01), e < 0 ? 0 : Math.PI);
 
   // ---------- anel: caminho arredondado em volta da quadra ----------
   const CX = 8, CZ = 17, R0 = 5.6, canto = Math.PI/2;
@@ -136,13 +136,13 @@ export function criarArena({ scene, renderer, quadra, leve }){
   }
   add(new THREE.BoxGeometry(8.6, 0.25, 4.4), parede, xT + 4.3, 3.2, 0); add(new THREE.BoxGeometry(0.3, 0.75, 4.5), parede, xT + 0.15, 3.58, 0); add(new THREE.BoxGeometry(4, 0.2, 4.4), parede, xT + 6.6, 5.4, 0); add(new THREE.BoxGeometry(0.3, 2.3, 4.4), parede, xT + 4.7, 4.4, 0);
   add(new THREE.BoxGeometry(0.2, 3.1, 3.8), azulejo, xT + 8.6, 1.55, 0); for (const s of [-1, 1]) add(new THREE.PlaneGeometry(1.1, 2.3), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd9a0).multiplyScalar(1.6) }), xT + 8.48, 1.15, s*0.6).rotation.y = -Math.PI/2;
-  const borracha = add(new THREE.PlaneGeometry(12.4, 3.4), M(0x0d1626, { normalMap: met(tPlast.normalMap, 20, 6), roughness: 0.75 }), xT + 2.3, 0.004, 0); borracha.rotation.x = -Math.PI/2; borracha.receiveShadow = true;
+  const borracha = add(new THREE.PlaneGeometry(10.9, 3.4), M(0x0d1626, { normalMap: met(tPlast.normalMap, 20, 6), roughness: 0.75 }), xT + 3.05, 0.004, 0); borracha.rotation.x = -Math.PI/2; borracha.receiveShadow = true;
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.08, 3.05, 0.08), fio, xT - 0.04, 1.52, s*1.84); add(new THREE.BoxGeometry(0.08, 0.08, 3.76), fio, xT - 0.04, 3.06, 0);
   const luzTunel = new THREE.PointLight(0xdcebff, 20, 14, 1.6); luzTunel.position.set(xT + 4.5, 2.7, 0); scene.add(luzTunel);
   const cT = tela(512, 64), gT = cT.getContext('2d'); gT.fillStyle = '#fff'; gT.font = fonte(38); gT.textAlign = 'center'; gT.fillText('VESTIÁRIOS', 256, 46);
   add(new THREE.PlaneGeometry(3, 0.38), new THREE.MeshBasicMaterial({ map: textura(cT), transparent: true, color: new THREE.Color().setScalar(2) }), xT - 0.02, 3.58, 0).rotation.y = -Math.PI/2;
 
-  const pecasTunel = arena.children.slice(antesTunel).filter(o => o !== borracha), tunel = v => { for (const o of pecasTunel) o.visible = v; };
+  const pecasTunel = arena.children.slice(antesTunel).filter(o => o !== borracha), tunel = v => { for (const o of pecasTunel) o.visible = v; for (const o of placasPerto) o.visible = v; };
 
   // ---------- bancos de reservas e mesa (lado esquerdo) ----------
   const bancoCor = [M(0xffffff, { ...tPlast, roughness: 1 }), M(0xffffff, { ...tPlast, roughness: 1 })], ferro = M(0x9aa5b5, { ...tMetal, metalness: 0.85, roughness: 0.8 }), xB = -HX - 2.2;
@@ -161,7 +161,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
       const u = (i + 0.5)*total/n, p = noAnel(u, d);
       if ((Math.atan2(p.z, p.x) + 9) % 0.349 < 0.35/(R0 + d)*0.55) continue;                      // escadas
       if (k === 0 && p.x > 0 && Math.abs(p.z - TUNEL.z) < TUNEL.meia) continue;       // boca do tunel
-      lugares.push({ ...p, y, k, perto: k === 0 && r < 3 });
+      lugares.push({ ...p, y, k, perto: k === 0 && r < 7 });
     }
   } });
   const dummy = new THREE.Object3D(), cor = new THREE.Color();
@@ -240,11 +240,11 @@ export function criarArena({ scene, renderer, quadra, leve }){
   degr.fim(); cam.fim(); const luzD = new THREE.InstancedMesh(new THREE.BoxGeometry(0.8, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd08a).multiplyScalar(3) }), luzDeg.length); luzDeg.forEach(([x, y, z, g], i) => { dummy.position.set(x, y, z); dummy.rotation.set(0, g, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); luzD.setMatrixAt(i, dummy.matrix); }); luzD.frustumCulled = false; arena.add(luzD);
   // beira da quadra: suportes das placas, cameras de TV, garrafas e cones
   const bq = lote(preto), agua = lote(new THREE.MeshPhysicalMaterial({ color: 0xbfe3f5, roughness: 0.12, transparent: true, opacity: 0.55 })), cone = lote(M(0xe8590c, { ...tPlast, roughness: 1 }));
-  for (const [x, z, s] of pes){ bq.p(cx, x, 0.03, z, 0, 0, 0, 0.62, 0.05, 0.07); bq.barra([x + s*0.26, 0.04, z], [x - s*0.26, 0.8, z], 0.022, 6); }
+  const bqP = lote(preto); for (const [x, z, s] of pes){ const bq_ = s > 0 ? bqP : bq; bq_.p(cx, x, 0.03, z, 0, 0, 0, 0.62, 0.05, 0.07); bq_.barra([x + s*0.26, 0.04, z], [x - s*0.26, 0.8, z], 0.022, 6); }
   for (const [x, z, g] of [[-11.6, 15.5, 1.2], [-11.6, -15.5, 1.9], [-4.6, -20.9, 0.25], [4.6, -20.9, -0.25], [11.5, -14, -1.9]]){ for (let i = 0; i < 3; i++) bq.barra([x, 1.25, z], [x + Math.sin(i*2.09 + g)*0.5, 0, z + Math.cos(i*2.09 + g)*0.5], 0.025, 6); bq.p(cx, x, 1.45, z, 0, g, 0, 0.26, 0.3, 0.62); bq.p(new THREE.CylinderGeometry(0.1, 0.075, 0.34, 18), x + Math.sin(g)*0.46, 1.47, z + Math.cos(g)*0.46, canto, g, 0); bq.p(cx, x - Math.sin(g)*0.2, 1.68, z - Math.cos(g)*0.2, 0, g, 0, 0.2, 0.13, 0.16); }
   for (const z of [3.9, -3.9]) for (let i = 0; i < 8; i++) agua.p(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 10), xB + 0.1 + (i % 4)*0.09, 0.12, z + (i/4 | 0)*0.09);
-  for (const z of [11, 11.5, -11, -11.5]) cone.p(new THREE.ConeGeometry(0.13, 0.34, 16), -HX - 0.9, 0.17, z);
-  bq.fim(true); agua.fim(); cone.fim(true);
+  for (const z of [11, 11.5, -11, -11.5]) cone.p(new THREE.ConeGeometry(0.13, 0.34, 16), -HX - 1.6, 0.17, z);
+  bq.fim(true); placasPerto.push(bqP.fim(true)); agua.fim(); cone.fim(true);
   const luzes = []; for (const x of [-9, 9]) for (let z = -25; z <= 25; z += 5) luzes.push([x, z]);
   const lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.16, 0.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff1dc).multiplyScalar(16) }), luzes.length);
   luzes.forEach(([x, z], i) => { dummy.scale.setScalar(1); dummy.position.set(x, 17.5, z); dummy.rotation.set(0, 0, x > 0 ? -0.35 : 0.35); dummy.updateMatrix(); lamp.setMatrixAt(i, dummy.matrix); });

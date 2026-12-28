@@ -35,7 +35,7 @@ class Atmosfera extends Pass {
           float dens = (0.45 + 0.9*ruido(p*vec3(0.22, 0.3, 0.22) + vec3(uT*0.12, -uT*0.03, uT*0.07)) + 0.35*ruido(p*0.9 + uT*0.15))*mix(1.25, 0.75, clamp(p.y/20.0, 0.0, 1.0));
           float k = clamp(floor((p.z + 25.0)/5.0), 0.0, 9.0)*5.0 - 25.0; vec3 L = facho(p, rd, 1.0, k) + facho(p, rd, 1.0, k + 5.0) + facho(p, rd, -1.0, k) + facho(p, rd, -1.0, k + 5.0);
           vec3 amb = vec3(0.10, 0.14, 0.21) + vec3(0.16, 0.2, 0.3)*exp(-abs(p.y - 7.2)*0.6)*0.4;
-          amb = mix(amb, vec3(0.17, 0.13, 0.12)*exp(-p.y*0.09), uFora); vec3 S = (L*(1.0 - uFora)*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.105; T *= exp(-(bM*0.5 + bR)*dens*passo);
+          amb = mix(amb, vec3(0.17, 0.13, 0.12)*exp(-p.y*0.09), uFora); vec3 S = (L*(1.0 - uFora)*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.055; T *= exp(-(bM*0.5 + bR)*dens*passo);
         }
         float ao = 1.0;                                                        // oclusao: 14 amostras no hemisferio da superficie
         if (-pv.z < 60.0){ vec3 dx = dFdx(pv), dy = dFdy(pv), nn = normalize(cross(dx, dy)); float raio = 0.55, a0 = alea(gl_FragCoord.yx)*6.283, soma2 = 0.0;
@@ -89,14 +89,14 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
     const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, espelho); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto;
   }
 
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) }));
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 8, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) }));
   const atm = new Atmosfera(camera), brilho = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.72, 1.0);
   comp.addPass(new RenderPass(scene, camera)); comp.addPass(atm); comp.addPass(brilho); comp.addPass(new OutputPass());
   const lente = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uP: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uT; uniform vec2 uP;
       float alea(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uT)*43758.5453); }
       void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; vec3 b = (texture2D(tDiffuse, vUv + vec2(uP.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uP.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uP.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uP.y)).rgb)*0.25;
-        c += (c - b)*0.22; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.12); c = mix(c, c*c*(3.0 - 2.0*c), 0.5);
+        c += (c - b)*0.22; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.16)*vec3(0.965, 1.0, 1.045); c = mix(c, c*c*(3.0 - 2.0*c), 0.55);
         float d = distance(vUv, vec2(0.5)); c *= 1.0 - smoothstep(0.42, 0.95, d)*0.34; c += (alea(vUv*vec2(913.0, 717.0)) - 0.5)*0.022; gl_FragColor = vec4(c, 1.0); }` });
   comp.addPass(lente);
   function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); comp.setPixelRatio(r); comp.setSize(w, h); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }

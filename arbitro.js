@@ -2,7 +2,7 @@
 export function criarArbitro({ THREE, state, players, bs, scene, novoCorpo, HX, HZ, gravEm, chutar, passar, cenas, painel, livre }){
   const V = (x, y, z) => new THREE.Vector3(x, y, z), sig = x => 1/(1 + Math.exp(-x)), lim = THREE.MathUtils.clamp;
   const juiz = { pos: V(-8.8, 0, 0), vel: V(0, 0, 0), dir: Math.PI/2, obj: null, anim: null };
-  let lance = null, bola = null; const faltas = [0, 0], LIMITE = 4, historico = [];
+  let lance = null, bola = null, saida = null; const faltas = [0, 0], LIMITE = 4, historico = [];
 
   // ---------- a decisao ----------
   // Modelo logistico: cada caracteristica do lance soma ou tira pontos de gravidade.
@@ -22,7 +22,7 @@ export function criarArbitro({ THREE, state, players, bs, scene, novoCorpo, HX, 
     const golDele = p.team === 0 ? HZ : -HZ, local = v.pos.clone(), penalti = Math.hypot(local.x, local.z - golDele) < 6.2;
     lance = { t: 0, fase: 'lance', p, v, cartao, motivo: r.motivo, gravidade: r.gravidade, local, penalti, livreDireto: !penalti && faltas[p.team] >= LIMITE }; return r;
   }
-  function cancelar(){ lance = null; if (bola){ bola = null; } juiz.anim && (juiz.anim.alcance = null); cartaoMesh.visible = false; cenas.foco(null); }
+  function cancelar(){ lance = null; saida = null; if (bola){ bola = null; } juiz.anim && (juiz.anim.alcance = null); cartaoMesh.visible = false; cenas.foco(null); }
 
   // ---------- corpo do arbitro ----------
   const cartaoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.18, 0.005), new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.5 })); cartaoMesh.visible = false; cartaoMesh.layers.enable(1);
@@ -37,7 +37,7 @@ export function criarArbitro({ THREE, state, players, bs, scene, novoCorpo, HX, 
   const emCampo = () => players.filter(q => !(q.fora > 0));
   function armar(){
     const { p, v, cartao, penalti, livreDireto } = lance; cartaoMesh.visible = false; juiz.anim.alcance = null; cenas.foco(null); painel(null);
-    if (cartao === 'vermelho'){ p.fora = 30; p.amarelos = 0; p.obj.position.set(-HX - 1.45, 0, p.team === 0 ? 4.6 : -4.6); p.pos.copy(p.obj.position); p.vel.set(0, 0, 0); p.dir = Math.PI/2; if (p === players[state.myId]) state.myId = 2; }
+    if (cartao === 'vermelho'){ p.fora = 30; p.amarelos = 0; p.obj.position.set(-HX - 1.75, 0, p.team === 0 ? 4.6 : -4.6); p.pos.copy(p.obj.position); p.vel.set(0, 0, 0); p.dir = Math.PI/2; if (p === players[state.myId]) state.myId = 2; }
     const golDele = p.team === 0 ? HZ : -HZ, s = Math.sign(golDele), b = penalti ? V(0, 0, golDele - s*6) : livreDireto ? V(0, 0, golDele - s*10) : V(lim(lance.local.x, -HX + 1.2, HX - 1.2), 0, lim(lance.local.z, -HZ + 1.6, HZ - 1.6));
     const time = emCampo().filter(q => q.team === v.team && q.idx !== 0), eu = players[state.myId], cob = v.team === eu.team ? eu : time.includes(v) ? v : time[0] || players.find(q => q.team === v.team && q.idx === 0);
     const dir = Math.atan2(-b.x, golDele - b.z); for (const q of players) if (!(q.fora > 0)){ q.anim.limpar(); q.gesto = null; q.stun = q.slideT = q.lockT = q.dribbleT = q.saveT = q.cd = 0; q.vel.set(0, 0, 0); }
@@ -51,17 +51,33 @@ export function criarArbitro({ THREE, state, players, bs, scene, novoCorpo, HX, 
     bs.pos.set(b.x, 0.2, b.z); bs.vel.set(0, 0, 0); bs.owner = cob; bs.lastTouch = cob; bola = { cob, t: 0, b, raio: 4.2, penalti, livreDireto, contra: p.team, s, golDele }; lance = null; state.paused = false;
   }
 
+  // ---------- lateral, escanteio e tiro de meta ----------
+  function saiu(){                                            // chamada quando a bola cruza a linha por inteiro
+    if (lance || bola || saida) return; const lat = Math.abs(bs.pos.x) > HX, ult = bs.lastTouch ? bs.lastTouch.team : 0, time = 1 - ult, sz = Math.sign(bs.pos.z), dono = sz > 0 ? 0 : 1;     // dono: time que defende aquele gol
+    const tipo = lat ? 'Lateral' : ult === dono ? 'Escanteio' : 'Tiro de meta', b = lat ? V(Math.sign(bs.pos.x)*(HX - 0.02), 0, lim(bs.pos.z, -HZ + 1, HZ - 1)) : V((Math.sign(bs.pos.x) || 1)*(HX - 0.15), 0, sz*(HZ - 0.15)); bs.owner = null; saida = { t: 0, tipo, time: tipo === 'Tiro de meta' ? dono : time, b, cob: null }; if (gravEm) gravEm(tipo);
+  }
+  function conduzirSaida(dt){
+    const S = saida; S.t += dt; const eu = players[state.myId]; if (S.t < 0.65) return;
+    if (S.tipo === 'Tiro de meta'){ const k = players.find(q => q.team === S.time && q.idx === 0); if (S.t > 1.1){ saida = null; bs.pos.set(k.pos.x, 0.9, k.pos.z); bs.vel.set(0, 0, 0); bs.owner = k; bs.lastTouch = k; k.holdT = 0; k.gesto = null; k.anim.limpar(); } return; }
+    if (!S.cob){ const l = emCampo().filter(q => q.team === S.time && q.idx !== 0); S.cob = S.time === eu.team && !(eu.fora > 0) ? eu : l.sort((a, c) => a.pos.distanceTo(S.b) - c.pos.distanceTo(S.b))[0]; S.cob.gesto = null; bs.pos.set(S.b.x, 0.2, S.b.z); bs.vel.set(0, 0, 0); const alvo = V(S.tipo === 'Lateral' ? 0 : 0, 0, S.tipo === 'Lateral' ? S.b.z + (S.time === 0 ? -3.5 : 3.5) : S.b.z*0.72); S.dir = Math.atan2(alvo.x - S.b.x, alvo.z - S.b.z); S.ponto = V(S.b.x - Math.sin(S.dir)*0.72, 0, S.b.z - Math.cos(S.dir)*0.72); }
+    bs.pos.set(S.b.x, 0.2, S.b.z); bs.vel.set(0, 0, 0); const c = S.cob, d = Math.hypot(c.pos.x - S.ponto.x, c.pos.z - S.ponto.z); if (d < 0.35 || S.t > 4){ c.pos.copy(S.ponto); c.dir = S.dir; c.vel.set(0, 0, 0); c.stun = c.lockT = c.slideT = c.cd = 0; bs.owner = c; bs.lastTouch = c; bola = { cob: c, t: 0, b: S.b, raio: 3.2, contra: 1 - S.time, s: 1, golDele: S.time === 0 ? -HZ : HZ, reposicao: S.tipo, dir0: S.dir }; saida = null; }
+  }
+  function guiar(p, dt){                                       // leva o cobrador ate a bola; devolve true enquanto conduz
+    if (!saida || saida.cob !== p) return false; const S = saida, dx = S.ponto.x - p.pos.x, dz = S.ponto.z - p.pos.z, d = Math.hypot(dx, dz) || 1, v = Math.min(6.6, 1.2 + d*3), k = Math.min(1, dt*8); p.vel.x += (dx/d*v - p.vel.x)*k; p.vel.z += (dz/d*v - p.vel.z)*k; return true;
+  }
+
   return {
-    contato, avaliar, historico, faltas, juiz, criar, cancelar, get ativo(){ return !!lance || !!bola; }, get parado(){ return !!lance && lance.fase === 'cartao'; }, get cobrador(){ return bola?.cob; }, get lance(){ return lance; }, get bola(){ return bola; },
+    saiu, guiar, get saida(){ return saida; },
+    contato, avaliar, historico, faltas, juiz, criar, cancelar, get ativo(){ return !!lance || !!bola || !!saida; }, get parado(){ return !!lance && lance.fase === 'cartao'; }, get cobrador(){ return bola?.cob; }, get lance(){ return lance; }, get bola(){ return bola; },
     zerar(){ cancelar(); painel(null); faltas[0] = faltas[1] = 0; historico.length = 0; juiz.pos.set(-8.8, 0, 0); for (const p of players){ p.faltas = p.amarelos = 0; p.fora = 0; } },
     ver(v){ if (juiz.obj) juiz.obj.visible = v; },
     // segura o cobrador no lugar e os adversarios a distancia
     travar(p, dt){
       if (!bola) return; const { cob, b, raio, contra } = bola; if (p === cob){ p.vel.set(0, 0, 0); p.pos.set(b.x - Math.sin(p.dir)*0.72, 0, b.z - Math.cos(p.dir)*0.72); return; }
-      const dx = p.pos.x - b.x, dz = p.pos.z - b.z, l = Math.hypot(dx, dz) || 1; if (p.idx !== 0 && l < raio && p.team === contra){ p.pos.x = lim(b.x + dx/l*raio, -HX + 0.5, HX - 0.5); p.pos.z = lim(b.z + dz/l*raio, -HZ + 0.5, HZ - 0.5); }
+      let dx = p.pos.x - b.x; const dz = p.pos.z - b.z, l = Math.hypot(dx, dz) || 1; if (p.idx !== 0 && l < raio && p.team === contra){ if (bola.reposicao && b.x*(b.x + dx/l*raio) > 0 && Math.abs(b.x + dx/l*raio) > HX) dx = -Math.sign(b.x)*Math.abs(dx || 0.5); p.pos.x = lim(b.x + dx/l*raio, -HX + 0.5, HX - 0.5); p.pos.z = lim(b.z + dz/l*raio, -HZ + 0.5, HZ - 0.5); }
       if ((bola.penalti || bola.livreDireto) && p.idx !== 0 && (p.pos.z - b.z)*bola.s > -1.5) p.pos.z = b.z - bola.s*1.5;
     },
-    bot(p, dt){ if (!bola || bola.cob !== p) return false; if (bola.t > 1.5 && livre(p) && p.cd <= 0){ const d = Math.hypot(p.pos.x, p.pos.z - bola.golDele); if (d < 14){ bola.mira ??= (Math.random() < 0.5 ? -1 : 1)*(0.7 + Math.random()*0.6); p.dir = Math.atan2(bola.mira - p.pos.x, bola.golDele - p.pos.z); chutar(p, 16 + Math.random()*5); } else if (bola.t < 2.6) passar(p); else chutar(p, 15); } return true; },
+    bot(p, dt){ if (!bola || bola.cob !== p) return false; if (bola.reposicao){ if (bola.t > 0.9 && livre(p)) passar(p); return true; } if (bola.t > 1.5 && livre(p) && p.cd <= 0){ const d = Math.hypot(p.pos.x, p.pos.z - bola.golDele); if (d < 14){ bola.mira ??= (Math.random() < 0.5 ? -1 : 1)*(0.7 + Math.random()*0.6); p.dir = Math.atan2(bola.mira - p.pos.x, bola.golDele - p.pos.z); chutar(p, 16 + Math.random()*5); } else if (bola.t < 2.6) passar(p); else chutar(p, 15); } return true; },
     atualizar(dt){
       if (!juiz.obj) return; for (const p of players) if (p.fora > 0 && !state.paused){ p.fora -= dt; if (p.fora <= 0){ p.fora = 0; p.pos.set(-HX + 0.8, 0, p.team === 0 ? 4.6 : -4.6); if (p === players[1]) state.myId = 1; } }
       if (lance && lance.fase === 'lance'){ lance.t += dt; if (lance.t > 0.75){ lance.fase = 'cartao'; lance.t = 0; state.paused = true; bs.owner = null; bs.vel.set(0, 0, 0); const { p, v } = lance; p.anim.limpar(); p.vel.set(0, 0, 0); const d = V(p.pos.x - v.pos.x, 0, p.pos.z - v.pos.z); if (d.length() < 1.3) p.pos.addScaledVector(d.lengthSq() ? d.normalize() : V(1, 0, 0), 1.2); p.pos.x = lim(p.pos.x, -HX + 1, HX - 1); p.pos.z = lim(p.pos.z, -HZ + 1, HZ - 1);
@@ -70,8 +86,9 @@ export function criarArbitro({ THREE, state, players, bs, scene, novoCorpo, HX, 
           painel({ cartao: lance.cartao, titulo: lance.penalti ? 'Pênalti' : lance.livreDireto ? 'Tiro livre' : 'Falta', nome: p.name, motivo: lance.motivo, faltas }); } }
       else if (lance){ lance.t += dt; const t = lance.t, w = Math.min(1, Math.max(0, (t - 0.35)*3.2))*Math.min(1, Math.max(0, (3.1 - t)*4)); juiz.anim.alcance = lance.cartao ? { w, alvo: [-0.16, 0.66, 0.12], polo: [-1, -0.2, 0.4] } : { w, alvo: [-0.12, 0.05, 0.62], polo: [-0.8, -0.7, 0] }; andar(juiz.pos, dt, 0, lance.p.pos);
         if (lance.cartao){ cartaoMesh.visible = w > 0.3; cartaoMesh.material.color.set(lance.cartao === 'amarelo' ? '#ffd500' : '#e3101c'); cartaoMesh.material.emissive.set(lance.cartao === 'amarelo' ? '#ffd500' : '#e3101c'); juiz.obj.updateWorldMatrix(true, true); const m = juiz.anim.maoD; m.getWorldPosition(cartaoMesh.position); cartaoMesh.position.y += 0.2; cartaoMesh.rotation.y = lance.angulo; } if (t > 3.3) armar(); return; }
-      if (bola){ bola.t += dt; if (bs.owner !== bola.cob) bola = null; else if (bola.t > 9 && livre(bola.cob)) chutar(bola.cob, 17); }
-      const lado = bs.pos.x < -5 ? 8.6 : -8.6, alvo = V(lado, 0, lim(bs.pos.z*0.82, -15, 15)); if (Math.abs(juiz.pos.x - lado) > 8 && Math.abs(bs.pos.z - juiz.pos.z) < 3) alvo.z += 4; andar(alvo, dt, 5.2, bs.pos);
+      if (bola){ bola.t += dt; if (bs.owner !== bola.cob) bola = null; else if (bola.reposicao ? bola.t > 4 : bola.t > 9) if (livre(bola.cob)) bola.reposicao ? passar(bola.cob) : chutar(bola.cob, 17); }
+      if (saida) conduzirSaida(dt);
+      const lado = -HX - 0.45, alvo = V(lado, 0, lim(bs.pos.z*0.82, -15, 15)); if (Math.abs(juiz.pos.x - lado) > 8 && Math.abs(bs.pos.z - juiz.pos.z) < 3) alvo.z += 4; andar(alvo, dt, 5.2, bs.pos);
     }
   };
 }
