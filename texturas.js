@@ -7,9 +7,10 @@ export function ruido(n, cel, oitavas = 5, semente = 1, ax = 1, ay = 1){
   const out = new Float32Array(n*n); let amp = 1, soma = 0;
   for (let o = 0; o < oitavas; o++){
     const cx = Math.min(n, Math.max(1, Math.round(cel*ax)) << o), cy = Math.min(n, Math.max(1, Math.round(cel*ay)) << o), r = sorteio(semente + o*17), g = new Float32Array(cx*cy); for (let i = 0; i < g.length; i++) g[i] = r();
+    const X0 = new Int32Array(n), X1 = new Int32Array(n), SX = new Float64Array(n); for (let x = 0; x < n; x++){ const fx = x*cx/n, x0 = fx | 0, tx = fx - x0; X0[x] = x0; X1[x] = (x0 + 1) % cx; SX[x] = tx*tx*(3 - 2*tx); }
     for (let y = 0; y < n; y++){
       const fy = y*cy/n, y0 = fy | 0, ty = fy - y0, sy = ty*ty*(3 - 2*ty), a = y0*cx, b = ((y0 + 1) % cy)*cx;
-      for (let x = 0; x < n; x++){ const fx = x*cx/n, x0 = fx | 0, x1 = (x0 + 1) % cx, tx = fx - x0, sx = tx*tx*(3 - 2*tx); const p = g[a + x0] + (g[a + x1] - g[a + x0])*sx, q = g[b + x0] + (g[b + x1] - g[b + x0])*sx; out[y*n + x] += (p + (q - p)*sy)*amp; }
+      for (let x = 0; x < n; x++){ const x0 = X0[x], x1 = X1[x], sx = SX[x], p = g[a + x0] + (g[a + x1] - g[a + x0])*sx, q = g[b + x0] + (g[b + x1] - g[b + x0])*sx; out[y*n + x] += (p + (q - p)*sy)*amp; }
     }
     soma += amp; amp *= 0.5;
   }
@@ -21,7 +22,7 @@ const byte = v => v < 0 ? 0 : v > 1 ? 255 : v*255;
 export function relevo(h, n, forca, rep, m = n){
   const d = new Uint8Array(n*m*4);
   for (let y = 0; y < m; y++) for (let x = 0; x < n; x++){
-    const i = y*n + x, dx = (h[y*n + (x + 1) % n] - h[y*n + (x + n - 1) % n])*forca, dy = (h[((y + 1) % m)*n + x] - h[((y + m - 1) % m)*n + x])*forca, l = 1/Math.hypot(dx, dy, 1);
+    const i = y*n + x, dx = (h[y*n + (x + 1) % n] - h[y*n + (x + n - 1) % n])*forca, dy = (h[((y + 1) % m)*n + x] - h[((y + m - 1) % m)*n + x])*forca, l = 1/Math.sqrt(dx*dx + dy*dy + 1);
     d[i*4] = byte(-dx*l*0.5 + 0.5); d[i*4 + 1] = byte(-dy*l*0.5 + 0.5); d[i*4 + 2] = byte(l*0.5 + 0.5); d[i*4 + 3] = byte(h[i]);
   }
   return pronta(new THREE.DataTexture(d, n, m), rep);

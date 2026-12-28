@@ -1,5 +1,6 @@
 // Torcida compartilhada pelo ginasio e pela area externa: pessoas, bandeirinhas, bandeiroes e sinalizadores.
 import * as THREE from 'three';
+import { dividir } from './otimizar.js';
 import { escudo, fonte, contraste, logoLPF } from './marcas.js';
 
 const acaso = (a, b) => a + Math.random()*(b - a), o = new THREE.Object3D(), cor = new THREE.Color();
@@ -30,14 +31,14 @@ export function materialTorcida(texCorpo, u, andar = false, calmo = false){
         else { vec3 tom = mix(vec3(1.05, 0.95, 0.88), vec3(0.3, 0.2, 0.15), pow(fract(vR*5.7), 1.6)); diffuseColor.rgb = tx*tom; if (vRep.y > 1.6 && tx.r < 0.03) diffuseColor.rgb = fract(vR*3.3) > 0.7 ? vec3(0.12, 0.06, 0.025) : tx; }
         diffuseColor.rgb *= 0.5 + 0.5*smoothstep(0.0, 1.0, vRep.y);`);
   };
-  mat.customProgramCacheKey = () => 'torcida' + andar + calmo; return mat;
+  mat.customProgramCacheKey = () => 'torcida' + andar + calmo; mat.userData.andar = andar; return mat;
 }
 const NEUTRAS = ['#e5e7eb', '#111827', '#64748b', '#334155', '#b45309'];
 export function pessoas(pai, lista, geo0, mat, corFixa){      // lista: { x, y, z, giro, lado, sorte }
   const geo = geo0.clone(), extra = new Float32Array(lista.length*3), m = new THREE.InstancedMesh(geo, mat, lista.length); m.frustumCulled = false;
   lista.forEach((f, i) => { f.sorte ??= Math.random(); extra.set([Math.random()*6.28, Math.random(), f.lado ?? 9], i*3); o.position.set(f.x + acaso(-0.05, 0.05), f.y, f.z + acaso(-0.05, 0.05)); o.rotation.set(0, f.giro + acaso(-0.25, 0.25)*(f.reto ? 0.2 : 1), 0); const t = acaso(0.9, 1.05); o.scale.set(t*acaso(0.94, 1.12), t, t*acaso(0.94, 1.15)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, cor.set(corFixa || '#888')); });
-  geo.setAttribute('aFa', new THREE.InstancedBufferAttribute(extra, 3)); pai.add(m);
-  return { m, pintar(times){ lista.forEach((f, i) => { const t = times[f.lado], s = f.sorte; m.setColorAt(i, cor.set(s < 0.55 ? t.c1 : s < 0.75 ? t.c2 : NEUTRAS[(s*997 | 0) % 5]).multiplyScalar(0.6 + (s*31 % 1)*0.35)); }); m.instanceColor.needsUpdate = true; } };
+  geo.setAttribute('aFa', new THREE.InstancedBufferAttribute(extra, 3)); const blocos = mat.userData.andar || lista.length < 40 ? null : dividir(m, pai); if (!blocos) pai.add(m);
+  return { m, pintar(times){ lista.forEach((f, i) => { const t = times[f.lado], s = f.sorte; m.setColorAt(i, cor.set(s < 0.55 ? t.c1 : s < 0.75 ? t.c2 : NEUTRAS[(s*997 | 0) % 5]).multiplyScalar(0.6 + (s*31 % 1)*0.35)); }); m.instanceColor.needsUpdate = true; blocos?.sincronizar(); } };
 }
 
 const ONDA = (amp, ini) => `float k = ${ini}; vec3 transformed = position; float w = sin(uv.x*7.0 - uT*5.5 + fas)*0.6 + sin(uv.x*13.0 + uv.y*4.0 - uT*8.0 + fas*2.0)*0.25 + sin(uv.y*6.0 + uT*3.0 + fas)*0.2; transformed.z += w*${amp}*k; vOnda = w*k;`;

@@ -1,6 +1,6 @@
 // Imagem final: reflexo real no piso, luz ambiente medida na propria arena, brilho dos refletores e acabamento de camera.
 import * as THREE from 'three';
-import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
+import { texturaRuido3D } from './otimizar.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/postprocessing/OutputPass.js';
@@ -15,16 +15,16 @@ class Atmosfera extends Pass {
   constructor(camera){
     super(); this.camera = camera; this.meia = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.u = { tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uFora: { value: 0 }, uTam: { value: new THREE.Vector2() } };
+    this.u = { tRu: { value: texturaRuido3D() }, tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uFora: { value: 0 }, uTam: { value: new THREE.Vector2() } };
     this.marcha = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vs, depthTest: false, depthWrite: false, fragmentShader: `
-      varying vec2 vUv; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE, uFora; uniform vec2 uTam;
-      vec3 vista(vec2 uv){ vec4 q = uIP*vec4(vec3(uv, texture2D(tProf, uv).r)*2.0 - 1.0, 1.0); return q.xyz/q.w; }
-      float h(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
-      float ruido(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      precision highp sampler3D; varying vec2 vUv; uniform sampler3D tRu; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE, uFora; uniform vec2 uTam;
+      float prof(vec2 uv){ return -1.0/(uIP[2][3]*(texture2D(tProf, uv).r*2.0 - 1.0) + uIP[3][3]); }
+      vec3 vista(vec2 uv){ float z = prof(uv); vec2 n = uv*2.0 - 1.0; return vec3((n.x*uIP[0][0] + uIP[3][0])*-z, (n.y*uIP[1][1] + uIP[3][1])*-z, z); }
+      float ruido(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); return textureLod(tRu, (i + f + 0.5)/64.0, 0.0).r; }
       float alea(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       vec3 facho(vec3 p, vec3 rd, float lado, float z){                         // um refletor: cone, queda com a distancia e fase de Mie
-        vec3 l = p - vec3(lado*9.0, 17.5, z); float d = length(l); vec3 n = l/max(d, 0.001); float c = dot(n, vec3(-lado*0.343, -0.939, 0.0));
-        float g = 0.62, mu = dot(-n, rd), fase = (1.0 - g*g)/pow(1.0 + g*g + 2.0*g*mu, 1.5)*0.25; return vec3(1.0, 0.93, 0.82)*smoothstep(0.86, 0.985, c)*fase/(1.0 + d*d*0.018);
+        vec3 l = p - vec3(lado*9.0, 17.5, z); float a = dot(l, vec3(-lado*0.343, -0.939, 0.0)), dd = dot(l, l); if (a <= 0.0 || a*a <= 0.7396*dd) return vec3(0.0);      // fora do cone nao ha luz
+        float inv = inversesqrt(max(dd, 0.000001)), c = a*inv, g = 0.62, mu = -dot(l, rd)*inv, q = 1.0 + g*g + 2.0*g*mu, fase = (1.0 - g*g)/(q*sqrt(q))*0.25; return vec3(1.0, 0.93, 0.82)*smoothstep(0.86, 0.985, c)*fase/(1.0 + dd*0.018);
       }
       void main(){
         vec3 pv = vista(vUv); float dist = min(length(pv), 95.0); vec3 ro = uCM[3].xyz, rd = normalize(mat3(uCM)*pv);
@@ -40,13 +40,13 @@ class Atmosfera extends Pass {
         float ao = 1.0;                                                        // oclusao: 14 amostras no hemisferio da superficie
         if (-pv.z < 60.0){ vec3 dx = dFdx(pv), dy = dFdy(pv), nn = normalize(cross(dx, dy)); float raio = 0.55, a0 = alea(gl_FragCoord.yx)*6.283, soma2 = 0.0;
           for (int i = 0; i < 14; i++){ float f = (float(i) + 0.5)/14.0, a = a0 + float(i)*2.399, z = 1.0 - f*0.9, r = sqrt(1.0 - z*z); vec3 s = vec3(cos(a)*r, sin(a)*r, z); vec3 tg = normalize(abs(nn.y) < 0.9 ? cross(nn, vec3(0,1,0)) : cross(nn, vec3(1,0,0))), bt = cross(nn, tg);
-            vec3 q = pv + nn*0.03 + (tg*s.x + bt*s.y + nn*s.z)*raio*mix(0.15, 1.0, f*f); vec4 c = uP*vec4(q, 1.0); vec2 uvS = c.xy/c.w*0.5 + 0.5; float zR = vista(uvS).z, dz = zR - q.z; soma2 += step(0.02, dz)*smoothstep(1.0, 0.0, dz/raio*0.7); }
+            vec3 q = pv + nn*0.03 + (tg*s.x + bt*s.y + nn*s.z)*raio*mix(0.15, 1.0, f*f); vec2 uvS = vec2(uP[0][0]*q.x, uP[1][1]*q.y)/-q.z*0.5 + 0.5; float zR = prof(uvS), dz = zR - q.z; soma2 += step(0.02, dz)*smoothstep(1.0, 0.0, dz/raio*0.7); }
           ao = 1.0 - soma2/14.0; ao = mix(ao*ao, 1.0, smoothstep(35.0, 60.0, -pv.z)); }
         gl_FragColor = vec4(soma, ao);
       }` }));
     this.junta = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tCor: { value: null }, tMeia: { value: this.meia.texture }, tProf: this.u.tProf, uTam: this.u.uTam, uIP: this.u.uIP }, vertexShader: vs, depthTest: false, depthWrite: false, fragmentShader: `
       varying vec2 vUv; uniform sampler2D tCor, tMeia, tProf; uniform vec2 uTam; uniform mat4 uIP;
-      float z(vec2 uv){ vec4 q = uIP*vec4(vec3(uv, texture2D(tProf, uv).r)*2.0 - 1.0, 1.0); return q.z/q.w; }
+      float z(vec2 uv){ return -1.0/(uIP[2][3]*(texture2D(tProf, uv).r*2.0 - 1.0) + uIP[3][3]); }
       void main(){ float z0 = z(vUv), pt = 0.0; vec4 s = vec4(0.0); for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++){ vec2 u = vUv + vec2(i, j)/uTam; float p = exp(-float(i*i + j*j)*0.22)/(0.03 + abs(z(u) - z0)/max(1.0, -z0*0.05)); s += texture2D(tMeia, u)*p; pt += p; } s /= pt;
         vec4 c = texture2D(tCor, vUv); float d = min(-z0, 95.0); vec3 T = exp(-vec3(0.0010, 0.0013, 0.0020)*d); float claro = smoothstep(1.0, 2.0, max(c.r, max(c.g, c.b))); gl_FragColor = vec4(c.rgb*mix(s.a, 1.0, claro)*T + s.rgb, 1.0); }` }));
   }
@@ -89,17 +89,20 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
     const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, espelho); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto;
   }
 
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 8, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) }));
-  const atm = new Atmosfera(camera), brilho = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.72, 1.0);
-  comp.addPass(new RenderPass(scene, camera)); comp.addPass(atm); comp.addPass(brilho); comp.addPass(new OutputPass());
+  // a cena e a unica que precisa de suavizacao de bordas; os efeitos de tela cheia usam alvos simples
+  const alvo = op => new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, ...op }), rtCena = alvo({ samples: 8, depthTexture: new THREE.DepthTexture(16, 16, THREE.UnsignedIntType) }), rtA = alvo({ depthBuffer: false }), rtB = alvo({ depthBuffer: false });
+  const cena = new RenderPass(scene, camera), atm = new Atmosfera(camera), brilho = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.34, 0.72, 1.0), saida = new OutputPass();
   const lente = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uP: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float uT; uniform vec2 uP;
       float alea(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uT)*43758.5453); }
       void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; vec3 b = (texture2D(tDiffuse, vUv + vec2(uP.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uP.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uP.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uP.y)).rgb)*0.25;
         c += (c - b)*0.22; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.16)*vec3(0.965, 1.0, 1.045); c = mix(c, c*c*(3.0 - 2.0*c), 0.55);
         float d = distance(vUv, vec2(0.5)); c *= 1.0 - smoothstep(0.42, 0.95, d)*0.34; c += (alea(vUv*vec2(913.0, 717.0)) - 0.5)*0.022; gl_FragColor = vec4(c, 1.0); }` });
-  comp.addPass(lente);
-  function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); comp.setPixelRatio(r); comp.setSize(w, h); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
+  lente.renderToScreen = true;
+  function compor(){ cena.render(renderer, null, rtCena); atm.render(renderer, rtA, rtCena); brilho.render(renderer, null, rtA, 0, false); saida.render(renderer, rtB, rtA); lente.render(renderer, null, rtB); }
+  function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); const W = w*r | 0, H = h*r | 0; for (const t of [rtCena, rtA, rtB]) t.setSize(W, H); atm.setSize(W, H); brilho.setSize(W, H); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
   tamanho();
-  return { medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; refletirPiso(); comp.render(); } };
+  return { medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
+    // prepara os shaders da variante atual de luzes para o alvo certo, sem travar
+    preparar(){ const a = renderer.getRenderTarget(); renderer.setRenderTarget(rtCena); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(a); return p; } };
 }

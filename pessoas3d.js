@@ -25,7 +25,7 @@ const lum = (u, v) => luma[Math.min(511, Math.max(0, v*512 | 0))*512 + Math.min(
 // ---------- escultura ----------
 const sino = (x, c, r) => Math.exp(-(((x - c)/r)**2)), perto = (x, y, z, a, b, c, r) => Math.exp(-((x - a)**2 + (y - b)**2 + (z - c)**2)/(r*r)), sv = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a)/(b - a))); return t*t*(3 - 2*t); };
 function rosto(v, f){
-  f = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v*(k[0] === 'h' ? 1.5 : 1.75)])); let [x, y, z] = v; const s = Math.sign(x), cab = sv(1.5, 1.545, y); if (cab <= 0) return v;
+  let [x, y, z] = v; const s = Math.sign(x), cab = sv(1.5, 1.545, y); if (cab <= 0) return v;
   x *= 1 + cab*(f.hx*0.035 + f.mand*0.075*sino(y, 1.552, 0.04)*sv(-0.05, 0.03, z)); x += s*f.maca*0.0045*perto(Math.abs(x), y, z, 0.056, 1.612, 0.075, 0.032); x += s*Math.max(-0.4, f.orelha)*0.007*perto(Math.abs(x), y, z, 0.082, 1.64, 0.005, 0.03);
   z += f.queixo*0.0075*perto(x, y, z, 0, 1.535, 0.1, 0.034) + f.testa*0.005*perto(x*0.5, y, z, 0, 1.678, 0.11, 0.028) + f.labio*0.0035*perto(x*0.7, y, z, 0, 1.578, 0.125, 0.016) + f.maca*0.004*perto(Math.abs(x), y, z, 0.05, 1.61, 0.09, 0.03);
   const nz = perto(x, y, z, 0, 1.62, 0.135, 0.026); z += f.nariz*0.0075*nz; x *= 1 + f.narizL*0.2*perto(x, y, z, 0, 1.608, 0.13, 0.017); y += f.nariz*-0.0025*nz - f.queixo*0.004*perto(x, y, z, 0, 1.53, 0.09, 0.03);
@@ -38,6 +38,7 @@ function corpo(v, p){
 }
 const EIXO = { ombro: 0.17, cot: 0.452, punho: 0.715, y: 1.448, z: -0.028 };
 function moldar(geo, nome, p, ossos){
+  const fR = Object.fromEntries(Object.entries(p.rosto).map(([k, v]) => [k, v*(k[0] === 'h' ? 1.5 : 1.75)]));
   const g = geo.clone(), P = g.attributes.position, N = P.count, rep = new Float32Array(N*3), br = new Float32Array(N*2), curta = p.manga === 'curta', v = [0, 0, 0];
   for (let i = 0; i < N; i++){
     v[0] = P.getX(i); v[1] = P.getY(i); v[2] = P.getZ(i); rep.set(v, i*3); const a = Math.abs(v[0]); let q = v;
@@ -47,7 +48,7 @@ function moldar(geo, nome, p, ossos){
       if (curta){ const w = sv(0.352, 0.362, a), forte = 1 + p.corpo*0.09, r = (0.0405 + 0.0065*sino(a, 0.53, 0.07) - 0.0145*sv(0.55, 0.72, a) + 0.0045*sino(a, 0.4, 0.05))*forte, r0 = Math.hypot(v[1] - y0, v[2] - z0); const R = r0 + (Math.min(r*(1 + 0.1*Math.cos(ang*2)), r0*0.98) - r0)*w + 0.004*sino(a, 0.345, 0.008); q = [v[0], y0 + Math.sin(ang)*R, z0 + Math.cos(ang)*R]; }
     } else if (nome === 'Body' && p.luva && a > 0.7){ const k = 1.1, y0 = 1.44; q = [v[0]*1.012, y0 + (v[1] - y0)*k, -0.02 + (v[2] + 0.02)*k*1.05]; }
     if (nome === 'Shoes'){ if (v[1] < 0.07){ q = [v[0], v[1] < 0.04 ? 0.004 : 0.004 + (v[1] - 0.04)/0.03*0.066, v[2]]; } }
-    if (nome === 'Body' || nome === 'Hair' || nome === 'Eyelashes') q = rosto(q, p.rosto); q = corpo(q, p); P.setXYZ(i, q[0], q[1], q[2]);
+    if (nome === 'Body' || nome === 'Hair' || nome === 'Eyelashes') q = rosto(q, fR); q = corpo(q, p); P.setXYZ(i, q[0], q[1], q[2]);
   }
   if (nome === 'Shoes') g.computeVertexNormals();
   g.setAttribute('aRep', new THREE.BufferAttribute(rep, 3)); if (nome === 'Shirt'){ g.setAttribute('aBr', new THREE.BufferAttribute(br, 2)); if (curta){ const n0 = g.attributes.normal.clone(); g.computeVertexNormals(); const n1 = g.attributes.normal; for (let i = 0; i < N; i++) if (Math.abs(rep[i*3]) < 0.34) n1.setXYZ(i, n0.getX(i), n0.getY(i), n0.getZ(i)); } } return g;

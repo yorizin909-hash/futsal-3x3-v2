@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone } from './lib/SkeletonUtils.js';
+import { sombraUnica } from './otimizar.js';
 import { carregarRostos, pessoaNoModelo } from './pessoas3d.js';
 import { pintarCamisa, fonte, contraste, marca, MARCAS, escudo } from './marcas.js';
 import { malha, poros, comDetalhe } from './texturas.js';
@@ -66,8 +67,10 @@ export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, go
     Body: gente.body,
     Shoes: tenisFutsal(fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }), texPoros, 60, 0.25, 0.4), tenis),
     Hair: gente.mHair(texCabelo) }; mats.Eyelashes = mats.Hair;
-  m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = !/Eyelash|Pelo/.test(o.name) || (o.name === 'Pelo' && !o.isSkinnedMesh); o.receiveShadow = !!texRelevo; o.layers.enable(1); if (o.name !== 'Pelo') o.material = mats[o.name] || mats.Body; });
-  m.userData.descartar = () => { mats.Shirt.map.dispose(); gente.descartar(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
+  let esqueleto = null;                                       // todas as pecas do corpo usam o mesmo esqueleto: uma atualizacao em vez de nove
+  m.traverse(o => { if (!o.isMesh) return; if (o.isSkinnedMesh){ o.skeleton = esqueleto ||= o.skeleton; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.6); } o.frustumCulled = true; o.castShadow = !/Eyelash|Pelo/.test(o.name) || (o.name === 'Pelo' && !o.isSkinnedMesh); o.receiveShadow = !!texRelevo; o.layers.enable(1); if (o.name !== 'Pelo') o.material = mats[o.name] || mats.Body; });
+  const sombra = sombraUnica(m, ['Body', 'Shirt', 'Shorts', 'Socks', 'Shoes']);
+  m.userData.descartar = () => { if (sombra){ sombra.geometry.dispose(); sombra.material.dispose(); } mats.Shirt.map.dispose(); gente.descartar(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
   return m;
 }
 

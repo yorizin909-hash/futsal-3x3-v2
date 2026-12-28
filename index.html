@@ -111,6 +111,38 @@
 <div class="btn" id="bDrible" style="right:150px;bottom:118px">DRIBLE</div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<link rel="modulepreload" href="./lib/three.module.js">
+<link rel="modulepreload" href="./lib/GLTFLoader.js">
+<link rel="modulepreload" href="./lib/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./lib/SkeletonUtils.js">
+<link rel="modulepreload" href="./lib/postprocessing/Pass.js">
+<link rel="modulepreload" href="./lib/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="./lib/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="./lib/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="./lib/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="./lib/shaders/CopyShader.js">
+<link rel="modulepreload" href="./lib/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="./lib/shaders/OutputShader.js">
+<link rel="modulepreload" href="./marcas.js">
+<link rel="modulepreload" href="./otimizar.js">
+<link rel="modulepreload" href="./texturas.js">
+<link rel="modulepreload" href="./torcida.js">
+<link rel="modulepreload" href="./arena.js">
+<link rel="modulepreload" href="./exterior.js">
+<link rel="modulepreload" href="./realismo.js">
+<link rel="modulepreload" href="./animacoes.js">
+<link rel="modulepreload" href="./pessoas3d.js">
+<link rel="modulepreload" href="./arbitro.js">
+<link rel="modulepreload" href="./dribles.js">
+<link rel="modulepreload" href="./passos.js">
+<link rel="modulepreload" href="./equipe.js">
+<link rel="modulepreload" href="./cenas.js">
+<link rel="modulepreload" href="./comemoracoes.js">
+<link rel="modulepreload" href="./bolalpf.js">
+<link rel="preload" as="fetch" crossorigin href="./assets/jogador.glb">
+<link rel="preload" as="fetch" crossorigin href="./assets/torcedor.glb">
+<link rel="preload" as="fetch" crossorigin href="./assets/bola.glb">
+<link rel="preload" as="fetch" crossorigin href="./assets/fonte.woff2">
 <script type="module">
 import * as THREE from 'three';
 import { carregarAnimacoes, animacoesProntas, criarModelo, Animador, texturaCorpo } from './animacoes.js';
@@ -121,6 +153,7 @@ import { criarDribles, DRIBLES } from './dribles.js';
 import { criarComemoracoes, avaliarGol } from './comemoracoes.js';
 import { pessoa } from './pessoas3d.js';
 import { criarEquipe } from './equipe.js';
+import { fundir, congelar, sombrasPorCamada } from './otimizar.js';
 import { texturaBolaLPF, pintarBola } from './bolalpf.js';
 import { criarArena } from './arena.js';
 import { criarCenas } from './cenas.js';
@@ -166,7 +199,8 @@ const W = 20, L = 38, GOAL_W = 3, GOAL_H = 2, GOAL_D = 1.4;
 const HX = W/2, HZ = L/2;
 
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, stencil: false, powerPreference: 'high-performance' });      // a suavizacao e feita no alvo da cena
+renderer.debug.checkShaderErrors = false; sombrasPorCamada(renderer);
 renderer.setPixelRatio(Math.min(2, Math.max(1.25, devicePixelRatio)));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -218,7 +252,7 @@ for (const e of [-1, 1]){
   for (const s of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_H, 20), postMat(GOAL_H)); p.position.set(s*GOAL_W/2, GOAL_H/2, 0); p.castShadow = p.receiveShadow = true; gol.add(p); const x = s*GOAL_W/2; cano([x, GOAL_H, 0], [x, GOAL_H, -0.65], gol); cano([x, GOAL_H, -0.65], [x, 0.03, -GOAL_D], gol); cano([x, 0.03, -GOAL_D], [x, 0.03, 0], gol); }
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, GOAL_W + 0.12, 20), postMat(GOAL_W)); bar.rotation.z = Math.PI/2; bar.position.y = GOAL_H; bar.castShadow = true; gol.add(bar);
   cano([-GOAL_W/2, GOAL_H, -0.65], [GOAL_W/2, GOAL_H, -0.65], gol); cano([-GOAL_W/2, 0.03, -GOAL_D], [GOAL_W/2, 0.03, -GOAL_D], gol);
-  gol.add(makeNet(GOAL_W, GOAL_H, GOAL_D)); refletir(gol);
+  gol.add(makeNet(GOAL_W, GOAL_H, GOAL_D)); refletir(gol); fundir([...gol.children], gol); congelar(gol);
 }
 
 // ---------- bola ----------
@@ -602,9 +636,13 @@ function medirLuz(){ const some = [menuStage, ball, bolaVista, ballShadow, ...pl
 let querJogar = false;
 const elCarga = document.getElementById('carregando');
 function mostrarCarga(v){ elCarga.querySelector('.barra i').style.width = v*100 + '%'; document.getElementById('cargaTexto').textContent = 'Preparando os jogadores... ' + Math.floor(v*100) + '%'; }
+// deixa prontos, em segundo plano, os shaders da abertura (sinalizadores acesos) e da partida (apagados)
+async function prepararJogo(){
+  await new Promise(r => setTimeout(r, 300)); for (const aceso of [true, false]){ if (state.mode !== 'menu') return; const v = menuStage.visible, f = arena.fogos.map(l => l.visible); menuStage.visible = false; arena.fogos.forEach(l => l.visible = aceso); const p = visual.preparar(); menuStage.visible = v; arena.fogos.forEach((l, i) => l.visible = f[i]); await p; }
+}
 async function carregar(){
   document.getElementById('tentarDeNovo').style.display = 'none'; elCarga.querySelector('.barra').style.display = ''; mostrarCarga(0);
-  try { const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); if (!arena.temGente){ arena.povoar(malhas, texturaCorpo()); arena.temGente = true; } if (!exterior) exterior = criarExterior({ scene, renderer, comReflexo: visual.comReflexo, texCorpo: texturaCorpo(), malhas }); arb.criar(); arb.ver(false); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); medirLuz(); renderer.compile(scene, camera); if (querJogar) startSolo(); }
+  try { const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); if (!arena.temGente){ arena.povoar(malhas, texturaCorpo()); arena.temGente = true; } if (!exterior) exterior = criarExterior({ scene, renderer, comReflexo: visual.comReflexo, texCorpo: texturaCorpo(), malhas }); arb.criar(); arb.ver(false); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); medirLuz(); if (querJogar) startSolo(); else prepararJogo(); }
   catch (e){ console.error(e); document.getElementById('cargaTexto').textContent = 'Não consegui carregar as animações'; elCarga.querySelector('.barra').style.display = 'none'; document.getElementById('tentarDeNovo').style.display = 'block'; }
 }
 document.getElementById('tentarDeNovo').onclick = carregar;
@@ -620,6 +658,7 @@ function painelFalta(f){
   const e = document.getElementById('lance'); if (!f){ e.classList.remove('on'); return; } e.querySelector('i').className = f.cartao || ''; e.querySelector('b').textContent = f.titulo + (f.cartao ? ' e cartão ' + f.cartao : ''); e.querySelector('span').textContent = f.nome + ' · carrinho ' + f.motivo; e.classList.add('on');
   ['A', 'B'].forEach((k, i) => document.querySelectorAll('#f' + k + ' i').forEach((q, j) => q.classList.toggle('on', j < f.faltas[i])));
 }
+let relogioAntes = '', forcaAntes = -1; const barraForca = document.querySelector('#power i');
 function loop(){
   requestAnimationFrame(loop);
   const dt = Math.min(clockT.getDelta(), 0.05); crowdT += dt;
@@ -633,13 +672,13 @@ function loop(){
   if (!state.paused && !state.menuDribles){
     if (state.mode === 'solo'){
       for (const p of players) updatePlayer(p, dt, p === players[state.myId]); stepBall(dt);
-      state.timeLeft -= dt; document.getElementById('clock').textContent = fmt(state.timeLeft);
+      state.timeLeft -= dt; { const t = fmt(state.timeLeft); if (t !== relogioAntes) document.getElementById('clock').textContent = relogioAntes = t; }
       if (state.timeLeft <= 0 && !state.paused){ state.paused = true; if (state.scoreA !== state.scoreB) festa.iniciar({ autor: players.filter(p => p.team === (state.scoreA > state.scoreB ? 0 : 1)).sort((a, b) => (b.gols || 0) - (a.gols || 0))[0], lado: state.scoreA > state.scoreB ? 0 : 1, nivel: Math.abs(state.scoreA - state.scoreB) <= 1 ? 3 : 2, final: true }); say(state.scoreA > state.scoreB ? 'VITÓRIA!' : state.scoreA < state.scoreB ? 'DERROTA' : 'EMPATE', 6); }
     } else { for (const p of players) updatePlayer(p, dt, false); stepBall(dt); }
   }
   if (state.celebrate > 0) state.celebrate -= dt;
   if (msgTimer > 0){ msgTimer -= dt; if (msgTimer <= 0) document.getElementById('msg').textContent = ''; }
-  document.querySelector('#power i').style.width = (input.charging ? input.charge*100 : 0) + '%';
+  { const f = input.charging ? input.charge*100 : 0; if (f !== forcaAntes){ forcaAntes = f; barraForca.style.width = f + '%'; } }
   const me = players[state.myId];
   for (const p of players){ p.arrow.visible = !cenas.ativa && !festa.ativa && p.team === me.team && p.idx !== 0; p.arrow.position.y = 2.5 + Math.sin(performance.now()/180)*0.07; p.arrow.rotation.y += dt*2.5; if (state.paused && !cenas.ativa && !festa.ativa && !state.menuDribles) animatePlayer(p, dt); }
   if (festa.ativa && !state.menuDribles){ festa.atualizar(dt); bolaNaRede(dt); }
@@ -660,7 +699,7 @@ function startSolo(){
   if (!animacoesProntas()){ querJogar = true; document.getElementById('teamMenu').style.display = 'none'; elCarga.style.display = 'flex'; return; }
   querJogar = false; elCarga.style.display = 'none';
   state.teamA = teamById(pick.a); state.teamB = teamById(pick.b); if (distCor(state.teamA.c1, state.teamB.c1) < 0.32) state.teamB = { ...state.teamB, c1: state.teamB.c2, c2: state.teamB.c1 };   // cores parecidas: visitante joga com o segundo uniforme
-  state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.paused = false; state.celebrate = 0; refreshHud(); setTeamHud();
+  relogioAntes = ''; state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.paused = false; state.celebrate = 0; refreshHud(); setTeamHud();
   const nm = document.getElementById('nome').value.trim(); if (nm) NAMES_A[1] = nm.slice(0, 12);
   clearPlayers();
   for (let t = 0; t < 2; t++) for (let i = 0; i < 3; i++) players.push(makePlayer(t, i, (t === 0 ? NAMES_A : NAMES_B)[i], t === 0 ? state.teamA : state.teamB, t*3 + i));

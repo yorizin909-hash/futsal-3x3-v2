@@ -1,19 +1,30 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/musica.mp3': ['musica.mp3', 'audio/mpeg'] };
 const JS = 'text/javascript; charset=utf-8';
-for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
   ['assets/jogador.glb', 'model/gltf-binary'], ['assets/rosto.webp', 'image/webp'], ['assets/rosto_relevo.webp', 'image/webp'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/lpf_g.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
+// arquivos ficam na memoria, comprimidos uma vez; o navegador reaproveita a copia enquanto ela nao mudar
+const memoria = new Map();
+function servir(req, res, [nome, tipo]){
+  const local = path.join(__dirname, nome);
+  fs.stat(local, (err, st) => {
+    if (err){ res.writeHead(404); return res.end('arquivo ausente'); }
+    const tag = '"' + st.size.toString(36) + '-' + Math.round(st.mtimeMs).toString(36) + '"', cab = { 'Content-Type': tipo, ETag: tag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
+    if (req.headers['if-none-match'] === tag){ res.writeHead(304, cab); return res.end(); }
+    const gz = /text|javascript|gltf/.test(tipo) && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), chave = nome + tag + gz, pronto = d => { if (gz) cab['Content-Encoding'] = 'gzip'; cab['Content-Length'] = d.length; res.writeHead(200, cab); res.end(d); };
+    if (memoria.has(chave)) return pronto(memoria.get(chave));
+    fs.readFile(local, (e, d) => { if (e){ res.writeHead(404); return res.end('arquivo ausente'); } const guarda = x => { memoria.set(chave, x); pronto(x); }; gz ? zlib.gzip(d, { level: 9 }, (e2, x) => e2 ? (res.writeHead(500), res.end()) : guarda(x)) : guarda(d); });
+  });
+}
 const server = http.createServer((req, res) => {
   const f = FILES[req.url.split('?')[0]];
   if (!f){ res.writeHead(404); return res.end('nao encontrado'); }
-  fs.readFile(path.join(__dirname, f[0]), (err, data) => {
-    if (err){ res.writeHead(404); return res.end('arquivo ausente'); }
-    res.writeHead(200, { 'Content-Type': f[1] }); res.end(data);
-  });
+  servir(req, res, f);
 });
 const wss = new WebSocketServer({ server });
 

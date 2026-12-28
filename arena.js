@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { concreto as texConcreto, metalEscovado, plastico, tabuas, ruido, cinza } from './texturas.js';
 import { fonte, MARCAS, marca, liga, escudo, logoLPF, logoGrande, contraste } from './marcas.js';
 import { materialTorcida, pessoas, bandeirinhas, bandeirao, sinalizadores, corViva } from './torcida.js';
+import { dividir, fundir, congelar } from './otimizar.js';
 import { mergeGeometries } from './lib/BufferGeometryUtils.js';
 
 export function criarArena({ scene, renderer, quadra, leve }){
@@ -169,12 +170,12 @@ export function criarArena({ scene, renderer, quadra, leve }){
   { const e = new THREE.CapsuleGeometry(0.19, 0.1, 1, 6); e.rotateZ(Math.PI/2); e.scale(0.86, 1.02, 0.2); e.rotateX(0.16); cad.push(e); const s = e.clone(); s.rotateX(Math.PI/2 - 0.22); s.translate(0, -0.2, 0.2); cad.push(s); }
   const cadeiras = new THREE.InstancedMesh(mergeGeometries(cad), new THREE.MeshStandardMaterial({ ...tPlast, roughness: 1 }), lugares.length);
   lugares.forEach((p, i) => { dummy.position.set(p.x + p.nx*0.32, p.y + 0.42, p.z + p.nz*0.32); dummy.rotation.set(0, Math.atan2(-p.nx, -p.nz), 0); dummy.updateMatrix(); cadeiras.setMatrixAt(i, dummy.matrix); cadeiras.setColorAt(i, cor.set(p.k ? 0x1b2f55 : 0x234a85).multiplyScalar(0.72 + Math.random()*0.4)); });
-  cadeiras.frustumCulled = false; arena.add(cadeiras);
+  cadeiras.userData.cadeira = true; dividir(cadeiras, arena, 7, 0.8);
 
   const ocupa = 0.93, fas = lugares.filter(() => Math.random() < ocupa), grupos = [fas.filter(f => f.perto), fas.filter(f => !f.perto)], plateias = [];
   fas.forEach((f, i) => { f.lado = f.z > 0 ? 0 : 1; f.sorte = Math.random(); });   // metade da casa, metade visitante
   const uLado = { value: -1 }, uViva = { value: 0 }, u = { uT, uFesta, uLado }; let pintar = null, viva = 0, bandeiroes = [], enfeites = [], fumo = null;
-  const fogos = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 22, 1.5); l.layers.enable(1); scene.add(l); return l; });
+  const fogos = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffffff, 0, 22, 1.5); l.visible = false; l.layers.enable(1); scene.add(l); return l; });
   function povoar(malhas, texCorpo){
     const mat = materialTorcida(texCorpo, u); for (const f of fas) f.giro = Math.atan2(-f.x, -f.z*0.6);
     grupos.forEach((gr, q) => plateias.push(pessoas(arena, gr, malhas[q ? 'longe' : 'perto'], mat)));
@@ -288,7 +289,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
   const viva2 = v => v*v; let tFesta = 0;
   const posFogo = (lista, lados) => fogos.forEach((l, i) => { l.position.set(...lista[i]); if (times) l.color.set(corViva(times[lados[i]])).lerp(new THREE.Color(0xffc080), 0.25); });
   function vibrar(v){ viva = v; if (v) posFogo([[-14.5, 5, 7], [-14.5, 5, -7], [5, 5, 23], [5, 5, -23]], [0, 1, 0, 1]); }
-  function fogoFora(pts, v){ posFogo(pts, [0, 1, 0, 1]); fogos.forEach(l => l.intensity = v); }
+  function fogoFora(pts, v){ posFogo(pts, [0, 1, 0, 1]); fogos.forEach(l => { l.intensity = v; l.visible = v > 0.01; }); }
   const base0 = [key.position.clone(), recorte.position.clone()]; scene.add(key.target, recorte.target);
   function moverLuz(z){ [key, recorte].forEach((l, i) => { l.position.copy(base0[i]); l.position.z += z; l.target.position.set(0, 0, z); l.intensity = z ? (i ? 0.25 : 0.5) : (i ? 1.15 : 2.1); }); }
   function festa(ladoFeliz, seg = 2.4){                      // gol ou fim de jogo: LED, confete e a torcida do time comemorando
@@ -300,12 +301,15 @@ export function criarArena({ scene, renderer, quadra, leve }){
     uT.value += dt; tFesta = Math.max(0, tFesta - dt); const f = tFesta > 0;
     uViva.value += (viva - uViva.value)*Math.min(1, dt*1.4); const v = uViva.value; if (viva > 0 && !f) uLado.value = -1; fumo?.ver(v > 0.02);
     for (const b of bandeiroes){ b.eixo.visible = v > 0.02; b.m.scale.y = 0.05 + v*0.95; b.m.position.set(0, Math.sin(b.inc)*3.3*v, -Math.cos(b.inc)*3.3*v); }
-    fogos.forEach((l, i) => { l.intensity = viva2(v)*(26 + 10*Math.sin(uT.value*(13 + i*3)) + 7*Math.sin(uT.value*29 + i)); });
+    fogos.forEach((l, i) => { l.intensity = viva2(v)*(26 + 10*Math.sin(uT.value*(13 + i*3)) + 7*Math.sin(uT.value*29 + i)); l.visible = l.intensity > 0.01; });      // luz apagada nao entra na conta de cada pixel
     uFesta.value += ((f ? 1 : viva*0.62) - uFesta.value)*Math.min(1, dt*(f ? 8 : 2)); matLed.map = matAnel.map = f ? tGol : tAds;
     tAds.offset.x = (tAds.offset.x + dt*0.0065) % 1; tGol.offset.x = (tGol.offset.x + dt*0.3) % 1;
     if (confete.visible && (uQ.value += dt) > 5) confete.visible = false;
   }
   placar('CASA', 'VISIT.', 0, 0, '3:00');
-  arena.traverse(o => { if (o.isMesh && o !== piso && o !== fora && o !== cadeiras) o.layers.enable(1); });      // aparece no reflexo do piso
-  return { piso, grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
+  arena.traverse(o => { if (o.isMesh && o !== piso && o !== fora && !o.userData.cadeira) o.layers.enable(1); });      // aparece no reflexo do piso
+  // pecas paradas viram poucas malhas; o portao se move e o tunel e as placas proximas somem conforme a camera
+  { const troca = (l, nova) => l.splice(0, l.length, ...nova); for (const o of portao) o.userData.solto = true; piso.userData.solto = true;
+    troca(pecasTunel, fundir(pecasTunel, arena)); troca(placasPerto, fundir(placasPerto, arena)); const donos = new Set([...pecasTunel, ...placasPerto]); fundir(arena.children.filter(o => !donos.has(o)), arena); congelar(arena, portao); }
+  return { piso, fogos, grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
 }
