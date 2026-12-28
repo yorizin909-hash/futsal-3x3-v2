@@ -1,9 +1,10 @@
 // Telas do jogo: carregamento, menu, times, salas online, configuracoes, entrada na partida, placares e fim de jogo.
+import { CATEGORIAS } from './som.js';
 import { ACOES, nomeTecla, teclaDe, definir, restaurar } from './controles.js';
 const $ = id => document.getElementById(id), cria = (tag, texto, classe) => { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (classe) e.className = classe; return e; };
 const GRAFICOS = [['Mínimo', 'Para computador fraco: imagem mais simples, sem reflexo no piso e torcida reduzida.'], ['Baixo', 'Leve, com brilho nas luzes. Sem reflexo e com menos torcida.'], ['Médio', 'Equilíbrio: reflexo no piso e sombras boas.'], ['Alto', 'Quase tudo ligado, com a imagem um pouco menos nítida que no Ultra.'], ['Ultra', 'Tudo no máximo: névoa, sombras em alta resolução e torcida cheia.']];
 
-export function criarInterface({ LIGAS, escudo, marca, jogar, sair, qualidade, nivel, congelar, menuDribles, rede, dentro, online }){
+export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualidade, nivel, congelar, menuDribles, rede, dentro, online }){
   const brasao = (t, n = 256) => { const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(escudo(t), 0, 0, n, n); return c; };
   const mostra = (id, v) => $(id).classList.toggle('on', v), time = (liga, id) => LIGAS[liga].times.find(t => t.id === id) || LIGAS[liga].times[0];
   const nome = () => $('nome').value.trim().slice(0, 12); try { $('nome').value = localStorage.getItem('nome') || ''; } catch {} $('nome').onchange = () => { try { localStorage.setItem('nome', nome()); } catch {} };
@@ -47,14 +48,19 @@ export function criarInterface({ LIGAS, escudo, marca, jogar, sair, qualidade, n
   for (const b of document.querySelectorAll('[data-fecha]')) b.onclick = () => mostra(b.dataset.fecha, false);
 
   // ---------- configuracoes ----------
-  let capturando = null;
+  let capturando = null; const ABAS = ['Graf', 'Som', 'Teclas'];
+  function aba(n, foca){ capturando = null; for (const k of ABAS){ const on = k === n, b = $('aba' + k); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('painel' + k).hidden = !on; if (on && foca) b.focus(); } if (n === 'Som') sons(); if (n === 'Teclas') teclas(); $('config').querySelector('.caixa').scrollTop = 0; }
+  ABAS.forEach((k, i) => { $('aba' + k).onclick = () => aba(k); $('aba' + k).onkeydown = e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const v = ABAS.filter(q => !$('aba' + q).hidden); aba(v[(v.indexOf(k) + d + v.length) % v.length], true); }; });
+  // um controle por categoria; ao soltar, toca uma amostra
+  function sons(){ $('listaSom').replaceChildren(...CATEGORIAS.map(([k, n, dica]) => { const d = cria('div', null, 'faixa'), l = cria('label', n), v = cria('output', som.vol[k] + '%'), i = cria('input'), s = cria('small', dica); i.type = 'range'; i.min = 0; i.max = 100; i.step = 5; i.value = som.vol[k]; i.id = 'som-' + k; l.htmlFor = i.id; const cor = () => i.style.setProperty('--v', i.value + '%'); cor(); i.oninput = () => { som.volume(k, +i.value); v.textContent = i.value + '%'; cor(); }; i.onchange = () => som.amostra(k); d.append(l, v, i, s); return d; })); }
+  $('somPadrao').onclick = () => { som.padrao(); sons(); som.amostra('geral'); };
   function grafico(n){ n = Math.max(0, Math.min(4, n)); qualidade(n); try { localStorage.setItem('grafico', n); } catch {} pintaGrafico(); }
   function pintaGrafico(){ const n = nivel(); document.querySelectorAll('.degraus i').forEach((e, i) => e.classList.toggle('on', i <= n)); $('grafNome').textContent = GRAFICOS[n][0]; $('grafTexto').textContent = GRAFICOS[n][1]; $('grafMenos').disabled = n === 0; $('grafMais').disabled = n === 4; }
   $('grafMenos').onclick = () => grafico(nivel() - 1); $('grafMais').onclick = () => grafico(nivel() + 1);
   function teclas(){ $('listaTeclas').replaceChildren(...ACOES.map(([c, n]) => { const d = cria('div'), b = cria('button', capturando === c ? 'Aperte...' : nomeTecla(teclaDe(c)), 'tecla' + (capturando === c ? ' espera' : '')); b.type = 'button'; b.setAttribute('aria-label', `${n}: tecla ${nomeTecla(teclaDe(c))}. Clique para mudar.`); b.onclick = () => { capturando = c; teclas(); $('teclaAviso').textContent = `Aperte a nova tecla para "${n}".`; }; d.append(cria('span', n), b); return d; })); }
   addEventListener('keydown', e => { if (!capturando) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; const c = capturando, troca = definir(c, e.code); capturando = null; $('teclaAviso').textContent = troca ? `Essa tecla era de "${troca}", então as duas trocaram.` : 'Tecla salva.'; teclas(); aoMudarTeclas(); }, true);
   $('teclasPadrao').onclick = () => { restaurar(); capturando = null; teclas(); aoMudarTeclas(); $('teclaAviso').textContent = 'Controles de fábrica restaurados.'; };
-  function config(v = !$('config').classList.contains('on')){ if (v === $('config').classList.contains('on')) return; capturando = null; $('teclaAviso').textContent = 'Clique em uma tecla para trocar.'; mostra('config', v); $('config').classList.toggle('dentro', dentro()); if (v){ pintaGrafico(); teclas(); $('config').querySelector('.caixa').scrollTop = 0; $('fechaConfig').focus({ preventScroll: true }); } else document.activeElement?.blur(); congelar(v); }
+  function config(v = !$('config').classList.contains('on')){ if (v === $('config').classList.contains('on')) return; capturando = null; $('teclaAviso').textContent = 'Clique em uma tecla para trocar.'; mostra('config', v); $('config').classList.toggle('dentro', dentro()); if (v){ pintaGrafico(); $('abaTeclas').hidden = dentro(); aba('Graf'); $('fechaConfig').focus({ preventScroll: true }); } else document.activeElement?.blur(); congelar(v); }
   $('abreConfig').onclick = () => config(true); $('fechaConfig').onclick = () => config(false); $('sairJogo').onclick = () => { config(false); sairDoJogo(); }; $('abreDrib').onclick = () => menuDribles(true);
   function sairDoJogo(){ const on = online(); sair(); if (on) deixar(); else menu(); }
   let nFps = 0, tFps = 0; const fps = dt => { nFps++; tFps += dt; if (tFps > 0.5){ if ($('config').classList.contains('on')) $('fps').textContent = Math.round(nFps/tFps) + ' quadros por segundo'; nFps = tFps = 0; } };
