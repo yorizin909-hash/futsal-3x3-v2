@@ -7,7 +7,7 @@ const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], };
 const JS = 'text/javascript; charset=utf-8';
-for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['ligabr.js', JS], ['controles.js', JS], ['interface.js', JS], ['rede.js', JS], ['som.js', JS], ['personagem.js', JS], ['carreira.js', JS], ['ligafavela.js', JS], ['quadra.js', JS], ['carreiratela.js', JS], ['jogocarreira.js', JS], ['interface.css', 'text/css; charset=utf-8'], ['carreira.css', 'text/css; charset=utf-8'], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['ligabr.js', JS], ['controles.js', JS], ['interface.js', JS], ['rede.js', JS], ['som.js', JS], ['personagem.js', JS], ['carreira.js', JS], ['ligafavela.js', JS], ['quadra.js', JS], ['goleiro.js', JS], ['carreiratela.js', JS], ['jogocarreira.js', JS], ['interface.css', 'text/css; charset=utf-8'], ['carreira.css', 'text/css; charset=utf-8'], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
   ['assets/jogador.glb', 'model/gltf-binary'], ['assets/rosto.webp', 'image/webp'], ['assets/rosto_relevo.webp', 'image/webp'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/lbf.webp', 'image/webp'], ['assets/lbf_g.webp', 'image/webp'], ['assets/lfspf.webp', 'image/webp'], ['assets/lfspf_g.webp', 'image/webp'], ['assets/street.webp', 'image/webp'], ['assets/icone.png', 'image/png'], ['assets/lpf_g.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
 for (const n of ['burburinho', 'animada', 'canto1', 'canto2', 'canto3', 'canto4', 'canto5', 'canto6', 'bateria', 'gol', 'quase', 'vaia', 'ole', 'aplauso']) FILES[`/assets/som/${n}.mp3`] = [`assets/som/${n}.mp3`, 'audio/mpeg'];
 for (const n of ['chute', 'passe', 'toque', 'quique', 'trave', 'rede', 'luva', 'carrinho', 'tenis1', 'tenis2', 'tenis3', 'apito', 'apitoFim']) FILES[`/assets/som/${n}.wav`] = [`assets/som/${n}.wav`, 'audio/wav'];
@@ -29,7 +29,7 @@ function servir(req, res, [nome, tipo]){
 }
 // ---------- salas online ----------
 // Quem cria a sala roda a partida no proprio navegador; o servidor so guarda as salas e repassa as mensagens.
-const MAX_SALAS = 200, VAGAS = [1, 4, 2, 5], LIGAS = ['lpf', 'lbf', 'lfspf'], LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_SALAS = 200, VAGAS = [1, 4, 2, 5, 0, 3], LIGAS = ['lpf', 'lbf', 'lfspf'], LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const salas = new Map();
 const limpo = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 const novoCodigo = () => { let c; do c = Array.from({ length: 5 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join(''); while (salas.has(c)); return c; };
@@ -67,6 +67,7 @@ const ACOES = {
     let nome = limpo(m.eu, 12) || 'Jogador'; s.gente.set(ws, { vaga, nome, ap: aparencia(m.ap) }); ws.sala = s; avisa(s);
   },
   times(ws, m){ const s = ws.sala; if (!s || s.dono !== ws || s.jogando) return; s.a = limpo(m.a, 12); s.b = limpo(m.b, 12); avisa(s); },
+  vaga(ws, m){ const s = ws.sala, v = Number(m.vaga); if (!s || s.jogando || !VAGAS.includes(v) || lista(s).some(g => g.vaga === v)) return; s.gente.get(ws).vaga = v; avisa(s); },      // 0 e 3 sao os goleiros
   comecar(ws){ const s = ws.sala; if (!s || s.dono !== ws || s.jogando) return; s.jogando = true; for (const [o, g] of s.gente) manda(o, { t: 'comecar', liga: s.liga, a: s.a, b: s.b, eu: g.vaga, dono: o === ws, gente: lista(s) }); },
   voltar(ws){ const s = ws.sala; if (!s || s.dono !== ws) return; s.jogando = false; for (const o of s.gente.keys()) if (o !== ws) manda(o, { t: 'voltar' }); avisa(s); },
   sair
