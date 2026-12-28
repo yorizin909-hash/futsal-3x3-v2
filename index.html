@@ -349,7 +349,7 @@ function conduzir(o, dt){
 function resetPositions(){
   equipe.limpar();
   arb?.cancelar(); festa?.cancelar(); painelFalta(null);
-  for (const p of players){ if (p.fora > 0) continue; const h = HOMES[p.idx], s = p.team === 0 ? 1 : -1; p.home.set(h[0]*s, 0, h[1]*s); p.pos.copy(p.home); p.vel.set(0, 0, 0); p.dir = p.team === 0 ? Math.PI : 0; p.slideT = p.stun = p.dribbleT = p.lockT = p.saveT = p.holdT = p.defT = p.cd = 0; p.gesto = null; p.anim.limpar(); p.truque = p.batido = null; p.obj.position.copy(p.pos); p.obj.rotation.y = p.dir; }
+  for (const p of players){ if (p.fora > 0) continue; const h = HOMES[p.idx], s = p.team === 0 ? 1 : -1; p.home.set(h[0]*s, 0, h[1]*s); p.pos.copy(p.home); p.vel.set(0, 0, 0); p.dir = p.team === 0 ? Math.PI : 0; p.slideT = p.stun = p.dribbleT = p.lockT = p.saveT = p.holdT = p.defT = p.cd = 0; p.gesto = null; p.imune = 0; p.anim.limpar(); p.truque = p.batido = null; p.obj.position.copy(p.pos); p.obj.rotation.y = p.dir; }
   bs.pos.set(0, R, 0); bs.vel.set(0, 0, 0); bs.spin.set(0, 0, 0); bs.owner = null;
 }
 
@@ -493,6 +493,8 @@ function reporBola(p, dt){                                     // com a bola na 
 }
 
 let dtJogo = 1/60;
+// durante o drible (e um instante depois dele) ninguem toma a bola
+const protegido = o => !!o && (!!o.truque || o.imune > 0);
 function contactsAndSteals(p){
   if (p.stun > 0) return;
   if (arb.saida) return;
@@ -501,9 +503,10 @@ function contactsAndSteals(p){
     if (Math.abs(bs.pos.z - p.pos.z) < 0.7 && dx < p.alcance && bs.pos.y < 2){ if (bs.vel.length() < 22 && Math.random() < 0.6) agarrar(p); else espalmar(p); say('DEFENDEU!', 0.9); }
     return;
   }
-  if (p.idx === 0 && p.blocoT > 0 && bs.owner && bs.owner.team !== p.team && bs.pos.distanceTo(p.pos) < 1.1){ p.blocoT = 0; bs.owner.cd = 0.5; bs.owner.gesto = null; bs.owner = null; espalmar(p); return; }
+  if (p.idx === 0 && p.blocoT > 0 && bs.owner && !protegido(bs.owner) && bs.owner.team !== p.team && bs.pos.distanceTo(p.pos) < 1.1){ p.blocoT = 0; bs.owner.cd = 0.5; bs.owner.gesto = null; bs.owner = null; espalmar(p); return; }
   const flat = new THREE.Vector3(p.pos.x, bs.pos.y, p.pos.z);
   if (p.idx === 0 && !bs.owner && bs.vel.length() > 9 && bs.pos.distanceTo(flat) > 0.5) return;   // chute forte só para se vier no corpo ou se ele reagir
+  if (!bs.owner && p.idx !== 0 && (bs.lastTouch?.imune > 0 && bs.lastTouch.team !== p.team || players.some(q => q.team !== p.team && q.truque?.D.semBola))) return;      // corta-luz e saida da cavadinha: o marcador nao corta
   if (!bs.owner && !arb.saida && p.cd <= 0 && bs.pos.y < 0.9 && bs.pos.distanceTo(flat) < 0.95){
     // bola rápida demais bate no peito e quica em vez de ser dominada
     if (bs.vel.length() > 13 && p.team !== (bs.lastTouch ? bs.lastTouch.team : -1)){ bs.vel.multiplyScalar(-0.35); bs.vel.y = 2; if (livre(p)) p.anim.tocar('joelhada', { de: 0.25, vel: 1.6 }); return; }
@@ -512,9 +515,9 @@ function contactsAndSteals(p){
   }
   if (p.slideT > 0 && !p.acertou) for (const o of players) if (o.team !== p.team && o !== bs.owner && !(o.fora > 0) && o.stun <= 0 && p.pos.distanceTo(o.pos) < 0.75){ p.acertou = true; arb.contato(p, o); derrubar(o); break; }   // acertou quem estava sem a bola
   if (arb.cobrador || arb.saida) return;
+  if (bs.owner && bs.owner.team !== p.team && protegido(bs.owner)){ if (p.slideT > 0 && p.pos.distanceTo(bs.owner.pos) < 1.3) p.acertou = true; return; }      // carrinho no drible passa no vazio
   if (bs.owner && bs.owner.idx !== 0 && bs.owner.team !== p.team && bs.owner.stun <= 0){
     const o = bs.owner, d = p.pos.distanceTo(o.pos);
-    if (p.slideT > 0 && d < 1.3 && !p.acertou && o.truque?.ok && Math.random() < 0.88) p.acertou = true;      // carrinho no vazio: o drible deixou para trás
     if (p.slideT > 0 && d < 1.3 && !p.acertou){                 // o árbitro julga o lance; na bola, o adversário só perde a posse
       p.acertou = true; const r = arb.contato(p, o), f = forward(p); o.cd = 0.5; bs.owner = null; bs.lastTouch = p; bs.vel.set(f.x*6, 1.5, f.z*6); p.slideT = Math.min(p.slideT, 0.25);
       if (r.gravidade > 0.32) derrubar(o); else { o.gesto = null; o.lockT = 0.3; }
@@ -601,7 +604,7 @@ function postura(p, dt){
 // ---------- atualização de cada jogador ----------
 function updatePlayer(p, dt, controlled){ dtJogo = dt;
   if (p.fora > 0){ p.vel.set(0, 0, 0); animatePlayer(p, dt); p.obj.position.copy(p.pos); p.obj.rotation.y = p.dir; return; }   // expulso, espera no banco
-  p.cd = Math.max(0, p.cd - dt); p.dribbleT = Math.max(0, p.dribbleT - dt); p.lockT = Math.max(0, p.lockT - dt); p.saveT = Math.max(0, p.saveT - dt); p.defT = Math.max(0, p.defT - dt); p.blocoT = Math.max(0, (p.blocoT || 0) - dt); p.stun = Math.max(0, p.stun - dt); if (p.slideT > 0 && (p.slideT -= dt) <= 0){ p.slideT = 0; p.lockT = 0.58; }   // depois do carrinho, o tempo de levantar
+  p.cd = Math.max(0, p.cd - dt); p.dribbleT = Math.max(0, p.dribbleT - dt); p.lockT = Math.max(0, p.lockT - dt); p.saveT = Math.max(0, p.saveT - dt); p.defT = Math.max(0, p.defT - dt); p.blocoT = Math.max(0, (p.blocoT || 0) - dt); p.stun = Math.max(0, p.stun - dt); p.imune = Math.max(0, (p.imune || 0) - dt); if (p.slideT > 0 && (p.slideT -= dt) <= 0){ p.slideT = 0; p.lockT = 0.58; }   // depois do carrinho, o tempo de levantar
   if (p.lockT <= 0) p.voando = false; if (p.truque && (p.stun > 0 || (bs.owner !== p && !p.truque.D.semBola))) truques.acabar(p);
   if (p.gesto && (p.gesto.t -= dt) <= 0){ const g = p.gesto; p.gesto = null; if (bs.owner === p) g.efeito(); }
   if (p.stun > 0) p.vel.multiplyScalar(Math.pow(0.9, dt*60));
