@@ -1,16 +1,16 @@
 // Liga Brasileira de Futsal: patrocinadores com logos desenhados no codigo e clubes. Tudo ficticio.
 // Cada icone vive numa caixa de -50 a 50; a = cor principal, b = cor secundaria.
 const TAU = Math.PI*2;
-const f = (g, c, ...p) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); };
-const l = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
-const o = (g, c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
-const el = (g, c, x, y, rx, ry, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); };
-const q = (g, c, x, y, w, h, r = 0) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-const ar = (g, c, w, x, y, r, a0 = 0, a1 = TAU) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); };
-const cv = (g, c, d) => { g.fillStyle = c; g.fill(new Path2D(d)); };
-const ct = (g, c, w, d) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(d)); };
-const est = (g, c, x, y, r, n = 5, k = 0.42) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n*2; i++){ const s = i % 2 ? r*k : r, a = i*Math.PI/n - Math.PI/2; g.lineTo(x + Math.cos(a)*s, y + Math.sin(a)*s); } g.closePath(); g.fill(); };
-const m = (nome, t, fundo, cor, ac, icone) => ({ nome, t, fundo, cor, ac, icone });
+export const f = (g, c, ...p) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); };
+export const l = (g, c, w, ...p) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+export const o = (g, c, x, y, r) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+export const el = (g, c, x, y, rx, ry, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); };
+export const q = (g, c, x, y, w, h, r = 0) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+export const ar = (g, c, w, x, y, r, a0 = 0, a1 = TAU) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); };
+export const cv = (g, c, d) => { g.fillStyle = c; g.fill(new Path2D(d)); };
+export const ct = (g, c, w, d) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(d)); };
+export const est = (g, c, x, y, r, n = 5, k = 0.42) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n*2; i++){ const s = i % 2 ? r*k : r, a = i*Math.PI/n - Math.PI/2; g.lineTo(x + Math.cos(a)*s, y + Math.sin(a)*s); } g.closePath(); g.fill(); };
+export const m = (nome, t, fundo, cor, ac, icone) => ({ nome, t, fundo, cor, ac, icone });
 
 export const MARCAS_BR = [
   // ---------- companhias aereas ----------

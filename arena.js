@@ -21,7 +21,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
 
   // ---------- luz: refletores no teto, vindos do lado da camera para nao estourar o brilho do piso ----------
   scene.background = new THREE.Color(0x05070d); 
-  scene.add(new THREE.HemisphereLight(0xe6eeff, 0x20293a, leve ? 0.95 : 0.3));
+  const hemi = new THREE.HemisphereLight(0xe6eeff, 0x20293a, leve ? 0.95 : 0.3); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfffaf2, 2.5); key.position.set(9, 28, 12); key.castShadow = true;
   key.shadow.mapSize.setScalar(4096); Object.assign(key.shadow.camera, { left: -13, right: 13, top: 22, bottom: -22, near: 1, far: 60 });
   key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02; key.shadow.radius = leve ? 3 : 5; key.layers.enable(1); scene.add(key);
@@ -319,5 +319,6 @@ export function criarArena({ scene, renderer, quadra, leve }){
   // pecas paradas viram poucas malhas; o portao se move e o tunel e as placas proximas somem conforme a camera
   { const troca = (l, nova) => l.splice(0, l.length, ...nova); for (const o of portao) o.userData.solto = true; piso.userData.solto = true;
     troca(pecasTunel, fundir(pecasTunel, arena)); troca(placasPerto, fundir(placasPerto, arena)); const donos = new Set([...pecasTunel, ...placasPerto]); fundir(arena.children.filter(o => !donos.has(o)), arena); congelar(arena, portao); }
-  return { piso, fogos, pintarLiga, luzes: [key, recorte], grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
+  const ativar = () => { moverLuz(0); key.color.set(0xfffaf2); recorte.color.set(0xdce8ff); hemi.color.set(0xe6eeff); hemi.groundColor.set(0x20293a); hemi.intensity = 0.3; luzTunel.position.set(xT + 4.5, 2.7, 0); luzTunel.color.set(0xdcebff); luzTunel.intensity = 20; luzTunel.distance = 14; };
+  return { ativar, base: { key, recorte, hemi, luzTunel, fogos }, piso, fogos, pintarLiga, luzes: [key, recorte], grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
 }

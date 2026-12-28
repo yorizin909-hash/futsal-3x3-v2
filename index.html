@@ -51,8 +51,9 @@
 <main class="tela" id="menu">
   <div class="topo"><img src="assets/street.webp" alt="Street Futsal"></div>
   <div class="ligas">
-    <button class="ligaCard lpf" id="toTeams"><img src="assets/lpf.webp" alt=""><span><b>LPF</b><em>Liga Premier de Futsal</em></span></button>
-    <button class="ligaCard lbf" id="cardLbf"><img src="assets/lbf.webp" alt=""><span><b>LBF</b><em>Liga Brasileira de Futsal</em></span></button>
+    <button class="ligaCard lpf" id="toTeams"><img src="assets/lpf.webp" alt=""><span><b>LPF</b><em>Liga Premier</em></span></button>
+    <button class="ligaCard lbf" id="cardLbf"><img src="assets/lbf.webp" alt=""><span><b>LBF</b><em>Liga Brasileira</em></span></button>
+    <button class="ligaCard lfspf" id="cardFavela"><img src="assets/lfspf.webp" alt=""><span><b>LFSPF</b><em>Liga das Favelas</em></span></button>
   </div>
   <button class="ligaCard carCard" id="abreCarreira"><i aria-hidden="true"></i><span><b>Modo carreira</b><em id="carResumo">Comece do zero e vire craque</em></span></button>
   <section class="online" aria-label="Jogar online">
@@ -81,7 +82,7 @@
 
 <div class="tela janela" id="criarTela"><form class="caixa" id="formCriar"><h1>Criar sala online</h1>
   <label for="salaNome">Nome da sala</label><input type="text" id="salaNome" maxlength="24" placeholder="Ex.: Racha de sexta" autocomplete="off">
-  <h2>Liga</h2><div class="opcoes"><label><input type="radio" name="ligaSala" value="lpf" checked><img src="assets/lpf.webp" alt=""><span>LPF<small>Liga Premier de Futsal</small></span></label><label><input type="radio" name="ligaSala" value="lbf"><img src="assets/lbf.webp" alt=""><span>LBF<small>Liga Brasileira de Futsal</small></span></label></div>
+  <h2>Liga</h2><div class="opcoes"><label><input type="radio" name="ligaSala" value="lpf" checked><img src="assets/lpf.webp" alt=""><span>LPF<small>Liga Premier de Futsal</small></span></label><label><input type="radio" name="ligaSala" value="lbf"><img src="assets/lbf.webp" alt=""><span>LBF<small>Liga Brasileira de Futsal</small></span></label><label><input type="radio" name="ligaSala" value="lfspf"><img src="assets/lfspf.webp" alt=""><span>LFSPF<small>Liga das Favelas de São Paulo</small></span></label></div>
   <h2>Quem pode ver</h2><div class="opcoes"><label><input type="radio" name="visivel" value="publica" checked><span>Pública<small>Aparece na lista de salas abertas</small></span></label><label><input type="radio" name="visivel" value="privada"><span>Privada<small>Só entra quem tiver o código</small></span></label></div>
   <h2>Senha</h2><div class="opcoes"><label><input type="radio" name="comSenha" value="nao" checked><span>Sem senha</span></label><label><input type="radio" name="comSenha" value="sim"><span>Com senha</span></label></div>
   <input type="text" id="salaSenha" maxlength="20" placeholder="Senha da sala" aria-label="Senha da sala" autocomplete="off" style="margin-top:10px">
@@ -105,6 +106,7 @@
 
 <div class="tela janela" id="fim"><div class="caixa"><h1 id="fimTitulo"></h1><div class="res"></div><div class="acoes"><button class="bt" id="denovo">Jogar de novo</button><button class="bt fraco" id="fimSair">Menu principal</button></div></div></div>
 
+<div id="hudVz"><div class="t" id="vzT">03:00</div><div class="l" id="vzA"><span></span><b></b><em></em></div><div class="p" id="vzP"><i>0</i><u>x</u><b>0</b></div><div class="l" id="vzB"><em></em><b></b><span></span></div></div>
 <div id="hudBr"><div class="l" id="brA"><i></i><b></b><span>0</span></div><div class="l" id="brB"><i></i><b></b><span>0</span></div><div class="t"><em>1º</em><strong id="brT">03:00</strong></div><div class="f"><span id="bfA"></span><span id="bfB"></span></div></div>
 <div id="hud"><img id="ligaHud" src="assets/lpf.webp" alt="LPF">
   <div class="faixa"><div class="lado" id="ladoA"><i></i><b id="tnA">CASA</b></div><div class="gols" id="sa">0</div><div class="gols" id="sb">0</div><div class="lado" id="ladoB"><b id="tnB">VIS</b><i></i></div></div>
@@ -140,6 +142,7 @@
 <link rel="modulepreload" href="./lib/shaders/OutputShader.js">
 <link rel="modulepreload" href="./marcas.js">
 <link rel="modulepreload" href="./ligabr.js">
+<link rel="modulepreload" href="./ligafavela.js">
 <link rel="modulepreload" href="./interface.js">
 <link rel="modulepreload" href="./controles.js">
 <link rel="modulepreload" href="./rede.js">
@@ -153,6 +156,7 @@
 <link rel="modulepreload" href="./torcida.js">
 <link rel="modulepreload" href="./arena.js">
 <link rel="modulepreload" href="./exterior.js">
+<link rel="modulepreload" href="./quadra.js">
 <link rel="modulepreload" href="./realismo.js">
 <link rel="modulepreload" href="./animacoes.js">
 <link rel="modulepreload" href="./pessoas3d.js">
@@ -188,6 +192,7 @@ import { criarEquipe } from './equipe.js';
 import { fundir, congelar, sombrasPorCamada } from './otimizar.js';
 import { texturaBola, pintarBola } from './bolalpf.js';
 import { criarArena } from './arena.js';
+import { criarQuadra } from './quadra.js';
 import { criarCenas } from './cenas.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { criarRealismo, refletir } from './realismo.js';
@@ -226,8 +231,13 @@ camera.position.set(0, 13, 22);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); visual.tamanho(); });
 
 // ---------- ginásio (piso, luzes, arquibancada, telão e torcida) ----------
-const arena = criarArena({ scene, renderer, quadra: { W, L, GOAL_W }, leve: false });
-const drawBoard = arena.placar;
+const ginasio = criarArena({ scene, renderer, quadra: { W, L, GOAL_W }, leve: false }); let palco = ginasio, favela = null, malhasGente = null;
+const arena = new Proxy({}, { get: (_, k) => palco[k], set: (_, k, v) => { palco[k] = v; return true; } });      // o jogo fala com "arena"; o palco em uso responde
+const drawBoard = (...a) => arena.placar(...a);
+function usarPalco(nome){
+  const novo = nome === 'favela' ? favela ||= criarQuadra({ scene, renderer, quadra: { W, L }, comReflexo: visual.comReflexo, texCorpo: texturaCorpo(), malhas: malhasGente, base: ginasio.base }) : ginasio;
+  if (novo === palco) return; palco.vibrar(0); palco.grupo.visible = false; palco = novo; palco.grupo.visible = true; palco.ativar(); palco.tunel(true); visual.favela(!!palco.favela); if (state.teamA) palco.setTimes(state.teamA, state.teamB); if (state.mode === 'menu') medirLuz();
+}
 const visual = criarRealismo({ renderer, scene, camera, piso: arena.piso, energia: () => arena.energia, leve: false });
 
 // ---------- traves (faixas pintadas e gastas) e rede trançada ----------
@@ -681,7 +691,7 @@ function energiaTorcida(){                                    // perto do gol, f
 let tRange = 0;
 function mixar(dt){
   const c = cenas.ativa ? ['fora', 'entrada', 'entrada', 'hino', 'posicao'][cenas.cena] : null, onde = state.mode === 'menu' ? 'menu' : state.mode === 'carregando' ? 'carga' : state.menuDribles || tela.configAberta ? 'pausa' : c || (state.timeLeft <= 0 ? 'fim' : festa.ativa ? 'festa' : 'jogo');
-  som.quadro(dt, { onde, energia: onde === 'jogo' ? energiaTorcida() : 0, lbf: LIGA.id === 'lbf' });
+  som.quadro(dt, { onde, energia: onde === 'jogo' ? energiaTorcida() : 0, lbf: LIGA.id !== 'lpf' });
   if ((tRange -= dt) <= 0 && onde === 'jogo') for (const p of players){ const m = p.anim.mov; if (p.vel.length() > 2.6 && (Math.abs(m.lado) > 8.5 || m.frente < -9)){ som.efeito('tenis' + (1 + (Math.random()*3 | 0)), p.idx === 0 ? 0.12 : 0.2 + Math.random()*0.16, { taxa: 0.85 + Math.random()*0.35, lado: ladoSom(p.pos.z) }); tRange = 0.16 + Math.random()*0.3; break; } }
 }
 
@@ -711,7 +721,7 @@ document.getElementById('abrePers').onclick = () => { if (!menuPlayer) return; d
 { let x0 = null; const c = document.getElementById('edPalco'); c.addEventListener('pointerdown', e => { x0 = e.clientX; c.setPointerCapture(e.pointerId); }); c.addEventListener('pointermove', e => { if (x0 === null) return; giroAlvo += (e.clientX - x0)*0.011; x0 = e.clientX; }); for (const q of ['pointerup', 'pointercancel']) c.addEventListener(q, () => x0 = null); document.getElementById('giraE').onclick = () => giroAlvo -= Math.PI/4; document.getElementById('giraD').onclick = () => giroAlvo += Math.PI/4; }
 
 // a foto 360 da arena é tirada sem jogadores no caminho
-function medirLuz(){ const some = [menuStage, ball, bolaVista, ballShadow, ...players.map(p => p.obj)], antes = some.map(o => o.visible); some.forEach(o => o.visible = false); visual.medirAmbiente('dentro'); if (exterior && state.mode !== 'menu'){ arena.grupo.visible = false; exterior.grupo.visible = true; visual.medirAmbiente('fora', exterior.DZ); exterior.grupo.visible = false; arena.grupo.visible = true; visual.usarAmbiente('dentro'); } some.forEach((o, i) => o.visible = antes[i]); }
+function medirLuz(){ const some = [menuStage, ball, bolaVista, ballShadow, ...players.map(p => p.obj)], antes = some.map(o => o.visible); some.forEach(o => o.visible = false); visual.medirAmbiente('dentro'); if (exterior && !arena.favela && state.mode !== 'menu'){ arena.grupo.visible = false; exterior.grupo.visible = true; visual.medirAmbiente('fora', exterior.DZ); exterior.grupo.visible = false; arena.grupo.visible = true; visual.usarAmbiente('dentro'); } some.forEach((o, i) => o.visible = antes[i]); }
 
 // ---------- carregamento: a partida só começa com todas as animações prontas ----------
 const mostrarCarga = v => tela.abertura(0.24 + v*0.5, v < 0.7 ? 'Chamando os jogadores' : 'Vestindo os uniformes');
@@ -722,7 +732,7 @@ async function prepararJogo(){
 }
 async function carregar(){
   try {
-    mostrarCarga(0); const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); tela.abertura(0.78, 'Enchendo a arquibancada'); await folga(40);
+    mostrarCarga(0); const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); malhasGente = malhas; tela.abertura(0.78, 'Enchendo a arquibancada'); await folga(40);
     if (!arena.temGente){ arena.povoar(malhas, texturaCorpo()); arena.temGente = true; } tela.abertura(0.84, 'Acendendo os sinalizadores'); await folga(40);
     if (!exterior) exterior = criarExterior({ scene, renderer, comReflexo: visual.comReflexo, texCorpo: texturaCorpo(), malhas }); arb.criar(); arb.ver(false); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); tela.abertura(0.9, 'Ajustando as luzes'); await folga(40);
     medirLuz(); await folga(20); tela.abertura(0.95, 'Últimos retoques'); await noMaximo(prepararJogo(), 9000); tela.abertura(1, 'Tudo pronto'); state.pronto = true; await folga(400); tela.pronto();
@@ -783,7 +793,7 @@ function drawBoardIfChanged(){ const s = state.scoreA + '-' + state.scoreB + '-'
 function clearPlayers(){ for (const p of players){ scene.remove(p.obj); p.anim.descartar(); } players.length = 0; }
 const mostraRelogio = () => { const t = fmt(state.timeLeft); if (t !== relogioAntes) tela.relogio(relogioAntes = t); };
 let partida = 0, ultima = null;
-async function vestirArena(id, quadro){ if (LIGA.id === id) return; trocarLiga(id); await quadro(0.08, 'Trocando as placas da arena'); arena.pintarLiga[0](); await quadro(0.16, 'Pintando a quadra'); arena.pintarLiga[1](); await quadro(0.3, 'Recebendo a torcida'); exterior.pintarLiga(); await quadro(0.36, 'Enchendo a bola'); arteBola.value?.dispose(); arteBola.value = texturaBola(); }
+async function vestirArena(id, quadro){ if (LIGA.id === id) return; trocarLiga(id); const fav = LIGA.palco === 'favela'; if (fav){ await quadro(0.1, favela ? 'Acendendo os refletores' : 'Subindo o morro'); usarPalco('favela'); await quadro(0.34, 'Enchendo a bola'); arteBola.value?.dispose(); arteBola.value = texturaBola(); return; } usarPalco('ginasio'); await quadro(0.08, 'Trocando as placas da arena'); arena.pintarLiga[0](); await quadro(0.16, 'Pintando a quadra'); arena.pintarLiga[1](); await quadro(0.3, 'Recebendo a torcida'); exterior.pintarLiga(); await quadro(0.36, 'Enchendo a bola'); arteBola.value?.dispose(); arteBola.value = texturaBola(); }
 // clube de outra liga (Desafio Mundial): usa os patrocinadores da liga em cartaz
 const daLiga = (t, L) => { if (!t || L.times.includes(t)) return t; const n = L.marcas.length; return { ...t, master: t.master % n, reserva: (t.reserva + 1) % n, manga: t.manga % n, costas: t.costas % n, calcao: t.calcao % n }; };
 // monta a partida em etapas, com a tela da liga por cima; so comeca quando tudo esta pronto
@@ -794,10 +804,10 @@ async function iniciarPartida(op){
     if (distCor(A.c1, B.c1) < 0.32) B = { ...B, c1: B.c2, c2: B.c1 };      // cores parecidas: visitante joga com o segundo uniforme
     state.mode = 'carregando'; state.online = op.online?.papel || null; state.teamA = A; state.teamB = B; tela.entrada(op.liga, A, B); await folga(700); if (eu !== partida) return;
     await vestirArena(op.liga, quadro);
-    clearPlayers(); const meuAp = C ? C.ap : meuPersonagem(), nomes = C ? C.nomes : op.liga === 'lbf' ? [['Tavares', 'Você', 'Dedé'], ['Baiano', 'Juninho', 'Kauã']] : [NAMES_A, NAMES_B];
+    clearPlayers(); const meuAp = C ? C.ap : meuPersonagem(), nomes = C ? C.nomes : op.liga !== 'lpf' ? [['Tavares', 'Você', 'Dedé'], ['Baiano', 'Juninho', 'Kauã']] : [NAMES_A, NAMES_B];
     for (let i = 0; i < 6; i++){ await quadro(0.4 + i*0.06, 'Vestindo os uniformes'); const t = i/3 | 0, k = i % 3, g = op.online?.gente.find(x => x.vaga === i), ap = op.online ? g && normalizar(g.ap) : i === 1 ? meuAp : null, repetido = !ap && t === 0 && NUMEROS[0][k] === (op.online ? null : meuAp?.numero), p = makePlayer(t, k, g ? g.nome : i === 1 && !op.online ? op.nome || 'Você' : op.online && i === 1 ? 'Rocha' : nomes[t][k], t ? B : A, i, { ap, numero: repetido ? NUMEROS[0][k] + 10 : null }); p.gols = 0; p.humano = op.online ? !!g : i === 1; if (g && op.online.papel === 'dono' && i !== op.online.eu) p.entrada = { x: 0, z: 0, charge: 0 }; players.push(p); }
     if (state.online === 'dono') players.forEach(grampear); await quadro(0.78, 'Acendendo as luzes');
-    relogioAntes = ''; state.chutou = null; state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.celebrate = state.fimT = 0; state.ouro = false; state.menuDribles = false; refreshHud(); setTeamHud(); mostraRelogio(); state.myId = op.online ? op.online.eu : 1; camFlip = 1; menuStage.visible = false; bolaVista.visible = true; arb.zerar(); resetPositions(); arena.setTimes(A, B); exterior.setTimes([A, B]); medirLuz(); lastBoard = '';
+    relogioAntes = ''; state.chutou = null; state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.celebrate = state.fimT = 0; state.ouro = false; state.menuDribles = false; refreshHud(); setTeamHud(); mostraRelogio(); state.myId = op.online ? op.online.eu : 1; camFlip = 1; menuStage.visible = false; bolaVista.visible = true; arb.zerar(); resetPositions(); arena.setTimes(A, B); if (!arena.favela) exterior.setTimes([A, B]); medirLuz(); lastBoard = '';
     await quadro(0.88, 'Chamando os times'); arena.fogos.forEach(l => l.visible = true); await noMaximo(visual.preparar(), 6000); if (eu !== partida) return;
     if (op.online){ tela.progressoEntrada(0.95, 'Esperando os outros jogadores'); await esperarTodos(); if (eu !== partida) return; }
     tela.progressoEntrada(1, 'Bola no centro'); const falta = 2600 - (performance.now() - t0); await folga(Math.max(250, falta)); if (eu !== partida) return;

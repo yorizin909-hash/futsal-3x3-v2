@@ -3,8 +3,8 @@ export function criarCenas({ exterior, visual, arbitro, THREE, camera, state, pl
   const V = (x, y, z) => new THREE.Vector3(x, y, z), suave = k => { k = Math.min(1, Math.max(0, k)); return k*k*(3 - 2*k); }, pos = V(20, 9, 0), alvo = V(0, 0, 0), foco = V(0, 0, 0);
   const curva = (...p) => new THREE.CatmullRomCurve3(p.map(q => V(...q)));
   const olhar = (p, a, fov) => { pos.copy(p); alvo.copy(a); camera.position.copy(p); camera.lookAt(a);
-    arena.tunel(p.x < 17);                                   // visto de tras, o tunel taparia a lateral
-    const perto = Math.max(0.1, (p.x - 16.9)*1.2);            // dentro da arquibancada, corta o que ficaria na frente da lente
+    arena.tunel(p.x < 17, p);                                   // visto de tras, o tunel taparia a lateral
+    const perto = arena.favela ? 0.1 : Math.max(0.1, (p.x - 16.9)*1.2);            // dentro da arquibancada, corta o que ficaria na frente da lente
     if (Math.abs(camera.fov - fov) > 0.01 || Math.abs(camera.near - perto) > 0.01){ camera.fov = fov; camera.near = perto; camera.updateProjectionMatrix(); } };
 
 
@@ -34,15 +34,15 @@ export function criarCenas({ exterior, visual, arbitro, THREE, camera, state, pl
   const PLANTAO = Math.PI/2;                                  // de frente para a camera principal
 
   // ---------- roteiro ----------
-  const voo = curva([-15, 7.5, 21], [-12, 10, 6], [-3, 9, 11], [8, 6.5, 10]), vooA = curva([3, 9, -12], [6, 8, -10], [8, 5, -8], [13.5, 1.5, 0]);
+  const vooF = [curva([-9, 5, 18], [-6, 7.5, 6], [0, 6.5, 9], [5, 4.6, 7]), curva([-4, 3, -14], [-8, 2.5, -9], [2, 3, -5], [13, 1.5, 0])], voo = curva([-15, 7.5, 21], [-12, 10, 6], [-3, 9, 11], [8, 6.5, 10]), vooA = curva([3, 9, -12], [6, 8, -10], [8, 5, -8], [13.5, 1.5, 0]);
   const CENAS = [
-    { dur: 9.5, inicio(){ const e = exterior(); arbitro().ver(false); arena.grupo.visible = false; e.grupo.visible = true; visual().fora(true); arena.moverLuz(e.DZ); arena.fogoFora([[-9, 3.2, e.DZ + 9], [9, 3.2, e.DZ + 2], [-8.5, 3.2, e.DZ - 9], [8.5, 3.2, e.DZ - 13]], 46); for (const p of players) p.obj.visible = false; },
-      passo(t, dt){ const z = exterior().DZ; exterior().atualizar(dt); for (const p of players) p.obj.visible = false;
+    { dur: 9.5, inicio(){ if (arena.favela){ arbitro().ver(false); arena.aberto(1); arena.vibrar(1); for (const p of players) p.obj.visible = false; return; } const e = exterior(); arbitro().ver(false); arena.grupo.visible = false; e.grupo.visible = true; visual().fora(true); arena.moverLuz(e.DZ); arena.fogoFora([[-9, 3.2, e.DZ + 9], [9, 3.2, e.DZ + 2], [-8.5, 3.2, e.DZ - 9], [8.5, 3.2, e.DZ - 13]], 46); for (const p of players) p.obj.visible = false; },
+      passo(t, dt){ if (arena.favela){ const k = suave(t/9.4), [a, b] = arena.voo; for (const p of players) p.obj.visible = false; olhar(curva(...a).getPoint(k), curva(...b).getPoint(k), 52); return; } const z = exterior().DZ; exterior().atualizar(dt); for (const p of players) p.obj.visible = false;
         if (t < 4.6){ const k = suave(t/4.6); olhar(V(3.6 - k*2.2, 1.55 + k*0.9, z + 27 - k*10), V(-0.6, 4.4 + k*1.6, z - 20), 48); }                                  // andando no meio da torcida
         else { const k = suave((t - 4.6)/4.9); olhar(V(-10 + k*9, 4.2 + k*8.5, z + 20 - k*1.5), V(0, 7.6 + k*1.8, z - 28), 50); } },                                  // sobe e mostra a fachada
-      fim(){ const e = exterior(); if (!e || !e.grupo.visible) return; e.grupo.visible = false; arena.grupo.visible = true; visual().fora(false); arena.moverLuz(0); arena.fogoFora([[0, 5, 0], [0, 5, 0], [0, 5, 0], [0, 5, 0]], 0); for (const p of players) p.obj.visible = true; } },
+      fim(){ if (arena.favela){ for (const p of players) p.obj.visible = true; return; } const e = exterior(); if (!e || !e.grupo.visible) return; e.grupo.visible = false; arena.grupo.visible = true; visual().fora(false); arena.moverLuz(0); arena.fogoFora([[0, 5, 0], [0, 5, 0], [0, 5, 0], [0, 5, 0]], 0); for (const p of players) p.obj.visible = true; } },
     { dur: 5, inicio(){ arena.aberto(1); arena.vibrar(1); for (const p of players){ p.pos.set(21.2, 0, raia(p)); p.vel.set(0, 0, 0); p.dir = -PLANTAO; } },
-      passo(t, dt){ const k = suave(t/5); olhar(voo.getPoint(k), vooA.getPoint(k), 50); } },
+      passo(t, dt){ const k = suave(t/5); olhar((arena.favela ? vooF[0] : voo).getPoint(k), (arena.favela ? vooF[1] : vooA).getPoint(k), 50); } },
     { dur: 16, inicio(){ arena.aberto(1); arena.vibrar(1); },
       passo(t, dt){
         const ve = 1.7; for (const p of players){ const [vx, vz] = vaga(p), giro = andar(p, [[21.2, raia(p)], [3.4, raia(p)], [vx, vz]], ve*t - p.idx*1.25 + 3.4, ve, dt); virar(p, giro ?? PLANTAO, dt); }

@@ -10,7 +10,7 @@ export function criarTelaCarreira({ tela, LIGAS, som, criar, normalizar, inicial
   const lerSalvo = () => { try { return JSON.parse(localStorage.getItem('carreira') || 'null'); } catch { return null; } }, C = criar({ ligas, guardar: c => { try { localStorage.setItem('carreira', JSON.stringify(c)); } catch {} } });
   let aba = 'calendario', mes = null, mail = null, opaca = false, vez = 0, aviso = '', tabVer = 'liga'; const T = id => Object.values(LIGAS).flatMap(L => L.times).find(t => t.id === id), esc = (id, n = 96) => { const c = tela.brasao(T(id), n); c.setAttribute('aria-hidden', 'true'); return c; };
   const mostra = (v = true, cobre = v) => { raiz.classList.toggle('on', v); opaca = cobre; raiz.classList.toggle('vidro', v && !cobre); }, janela = (...f) => { jan.replaceChildren(h('div', 'caixa ' + (C.c?.liga || 'lpf'), ...f)); jan.classList.add('on'); jan.querySelector('button')?.focus({ preventScroll: true }); }, fecha = () => { vez++; jan.classList.remove('on'); };
-  const veste = l => { raiz.classList.remove('lpf', 'lbf'); if (l) raiz.classList.add(l); };
+  const veste = l => { raiz.classList.remove('lpf', 'lbf', 'lfspf'); if (l) raiz.classList.add(l); };
 
   // ---------- comeco: liga, time e jogador ----------
   function abrir(){ tela.mostra('menu', false); if (!C.c) { const s = lerSalvo(); if (!s || !C.carregar(s)) return passoLiga(); } if (!C.c.ap) C.c.ap = normalizar(inicial()); C.avancar(); centro('calendario', true); }
@@ -18,7 +18,7 @@ export function criarTelaCarreira({ tela, LIGAS, som, criar, normalizar, inicial
   function sairMenu(){ girar(null); mostra(false); voltar(); resumo(); }
   function passoLiga(){
     veste(null); const c = (id, txt) => { const b = h('button', 'ligaCard ' + id, h('img'), h('span', '', h('b', '', LIGAS[id].sigla), h('em', '', LIGAS[id].nome), h('small', '', txt))); b.querySelector('img').src = `assets/${id}_g.webp`; b.querySelector('img').alt = ''; b.onclick = () => passoTime(id); return b; };
-    raiz.replaceChildren(h('div', 'carTopo', h('h1', '', 'Nova carreira'), passos(0), bt('Voltar', sairMenu, 'fraco')), h('div', 'carLigas', h('h2', '', 'Em qual liga você quer começar?'), c('lpf', '20 clubes da Europa, com a Taça Premier no meio da temporada'), c('lbf', '20 clubes do Brasil, com a Copa Nacional no meio da temporada'), h('p', 'vazio', 'Depois, se jogar bem, você pode receber proposta da outra liga.'))); mostra();
+    raiz.replaceChildren(h('div', 'carTopo', h('h1', '', 'Nova carreira'), passos(0), bt('Voltar', sairMenu, 'fraco')), h('div', 'carLigas', h('h2', '', 'Em qual liga você quer começar?'), c('lpf', '20 clubes da Europa, com a Taça Premier no meio da temporada'), c('lbf', '20 clubes do Brasil, com a Copa Nacional no meio da temporada'), c('lfspf', '20 times de várzea, quadra de cimento e nível mais baixo para começar'), h('p', 'vazio', 'Depois, se jogar bem, você pode receber proposta das outras ligas.'))); mostra();
   }
   function passoTime(lg, sel = LIGAS[lg].times[9].id){
     veste(lg); const lista = [...LIGAS[lg].times].sort((a, b) => C.forca(b.id) - C.forca(a.id)), lado = h('aside', 'carFicha');

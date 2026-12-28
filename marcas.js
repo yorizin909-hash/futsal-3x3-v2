@@ -1,4 +1,5 @@
 import { MARCAS_BR, CLUBES_BR } from './ligabr.js';
+import { MARCAS_FAVELA, CLUBES_FAVELA, SIMBOLOS_FAVELA } from './ligafavela.js';
 // Identidade das ligas: fonte, logo da liga, patrocinadores e clubes. Todas as marcas e clubes sao ficticios.
 export const FONTE = 'LPF';
 export const fonte = n => `400 ${n}px ${FONTE}`;
@@ -77,9 +78,12 @@ const TIMES_LPF = CLUBES.map(([short, name, country, c1, c2, simbolo, forma, pad
 });
 // na LBF sao 45 marcas: cada clube leva cinco, e todas aparecem em pelo menos dois
 const TIMES_LBF = CLUBES_BR.map(([short, name, country, c1, c2, simbolo, forma, padrao], i) => { const N = MARCAS_BR.length, s = k => (i*5 + k*9 + (i/9 | 0)*4) % N; return { id: 'br-' + short.toLowerCase(), short, name, country, c1, c2, simbolo, forma, padrao, n: i, master: s(0), reserva: s(1), manga: s(2), costas: s(3), calcao: s(4) }; });
+const TIMES_FAVELA = CLUBES_FAVELA.map(([short, name, country, c1, c2, simbolo, forma, padrao, bairro], i) => { const s = k => (i + k*3 + (k ? i/10 | 0 : 0)) % 20; return { id: 'lf-' + short.toLowerCase(), short, name, country, bairro, c1, c2, simbolo, forma, padrao, n: i, master: s(0), reserva: s(3), manga: s(1), costas: s(2), calcao: s(4) }; });
+Object.assign(S, SIMBOLOS_FAVELA);
 export const LIGAS = {
   lpf: { id: 'lpf', sigla: 'LPF', nome: 'Liga Premier de Futsal', marcas: MARCAS_LPF, times: TIMES_LPF, escura: '#071638', viva: '#ffd21f', extra: '#00a94f', piso: [3, 9], foraPiso: 'rgba(58,28,8,.42)', inicial: ['cdm', 'sol'] },
-  lbf: { id: 'lbf', sigla: 'LBF', nome: 'Liga Brasileira de Futsal', marcas: MARCAS_BR, times: TIMES_LBF, escura: '#002a6e', viva: '#ffdf00', extra: '#009b3a', piso: [10, 5], foraPiso: 'rgba(0,74,38,.66)', inicial: ['br-gav', 'br-bfu'] }
+  lbf: { id: 'lbf', sigla: 'LBF', nome: 'Liga Brasileira de Futsal', marcas: MARCAS_BR, times: TIMES_LBF, escura: '#002a6e', viva: '#ffdf00', extra: '#009b3a', piso: [10, 5], foraPiso: 'rgba(0,74,38,.66)', inicial: ['br-gav', 'br-bfu'] },
+  lfspf: { id: 'lfspf', sigla: 'LFSPF', nome: 'Liga das Favelas de Futsal de São Paulo', marcas: MARCAS_FAVELA, times: TIMES_FAVELA, escura: '#17336f', viva: '#f2a51d', extra: '#1f8a4a', piso: [0, 1], foraPiso: 'rgba(0,0,0,0)', palco: 'favela', inicial: ['lf-prs', 'lf-hlp'] }
 };
 export let LIGA = LIGAS.lpf, MARCAS = MARCAS_LPF, TIMES = TIMES_LPF;
 export function trocarLiga(id){ LIGA = LIGAS[id]; MARCAS = LIGA.marcas; TIMES = LIGA.times; logoLPF = LIGA.logo; logoGrande = LIGA.logoG; }
@@ -95,7 +99,11 @@ export function escudo(t){                                    // canvas 256 x 25
   const ouro = '#e8c25a', forma = FORMAS[t.forma], escuro = t.id.startsWith('br-') && lum(t.c1) < 0.6 ? t.c1 : lum(t.c1) < lum(t.c2) ? t.c1 : t.c2, claro = escuro === t.c1 ? t.c2 : t.c1; forma(g); g.fillStyle = escuro; g.fill(); g.save(); g.clip(); const baixa = t.forma >= 2 ? 9 : 0; g.fillStyle = claro; g.fillRect(-60, -60, 120, 27 + baixa); g.globalAlpha = 0.16; g.fillStyle = '#fff'; g.fillRect(0, -33 + baixa, 60, 120); g.globalAlpha = 1; g.restore();
   g.lineWidth = 6; g.strokeStyle = '#0a0f1c'; forma(g); g.stroke(); g.lineWidth = 3; g.strokeStyle = ouro; forma(g); g.stroke();
   g.fillStyle = contraste(claro); g.font = fonte(17); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.short, 0, -40 + baixa*0.6);
-  const s = document.createElement('canvas'); s.width = s.height = 600; const q = s.getContext('2d'); q.translate(300, 300); q.scale(5.7, 5.7); q.fillStyle = q.strokeStyle = lum(escuro) > 0.55 ? '#0b1220' : lum(claro) > 0.3 ? claro : '#fff'; S[t.simbolo](q); g.drawImage(s, -29 + baixa*0.3, -26 + baixa*0.6, 60 - baixa*0.6, 60 - baixa*0.6);
+  const s = document.createElement('canvas'); s.width = s.height = 600; const q = s.getContext('2d'); q.translate(300, 300); q.scale(5.7, 5.7); q.fillStyle = q.strokeStyle = lum(escuro) > 0.55 ? '#0b1220' : lum(claro) > 0.3 ? claro : '#fff'; S[t.simbolo](q); if (t.bairro) g.drawImage(s, -25, -27 + baixa*0.8, 50, 50); else g.drawImage(s, -29 + baixa*0.3, -26 + baixa*0.6, 60 - baixa*0.6, 60 - baixa*0.6);
+  if (t.bairro){                                                // varzea: faixa com o nome do bairro e tinta de estencil gasta
+    const tinta = lum(t.c1) > 0.75 || lum(t.c1) < 0.04 ? t.c2 : t.c1; g.fillStyle = '#0a0f1c'; P(g, [[-58, 27], [58, 27], [52, 38], [58, 49], [-58, 49], [-52, 38]]); g.fill(); g.fillStyle = tinta; P(g, [[-54, 29.5], [54, 29.5], [48.5, 38], [54, 46.5], [-54, 46.5], [-48.5, 38]]); g.fill(); g.fillStyle = contraste(tinta); g.font = fonte(11.5); g.fillText(t.bairro.toUpperCase(), 0, 38.8, 88);
+    g.globalCompositeOperation = 'source-atop'; let h = t.n*7919 + 13; const r = () => (h = (h*16807) % 2147483647)/2147483647; for (let i = 0; i < 420; i++){ g.fillStyle = r() < 0.5 ? 'rgba(10,12,18,.16)' : 'rgba(255,246,225,.16)'; g.beginPath(); g.arc((r() - 0.5)*120, (r() - 0.5)*120, 0.3 + r()*1.1, 0, TAU); g.fill(); } g.globalCompositeOperation = 'source-over';
+  }
   cacheEsc.set(t.id + t.c1, c); return c;
 }
 

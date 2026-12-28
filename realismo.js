@@ -15,9 +15,9 @@ class Atmosfera extends Pass {
   constructor(camera){
     super(); this.camera = camera; this.meia = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.u = { tRu: { value: texturaRuido3D() }, tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uFora: { value: 0 }, uTam: { value: new THREE.Vector2() } };
+    this.u = { tRu: { value: texturaRuido3D() }, tProf: { value: null }, uIP: { value: new THREE.Matrix4() }, uCM: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uT: { value: 0 }, uE: { value: 0 }, uFora: { value: 0 }, uFav: { value: 0 }, uTam: { value: new THREE.Vector2() } };
     this.marcha = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vs, depthTest: false, depthWrite: false, fragmentShader: `
-      precision highp sampler3D; varying vec2 vUv; uniform sampler3D tRu; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE, uFora; uniform vec2 uTam;
+      precision highp sampler3D; varying vec2 vUv; uniform sampler3D tRu; uniform sampler2D tProf; uniform mat4 uIP, uCM, uP; uniform float uT, uE, uFora, uFav; uniform vec2 uTam;
       float prof(vec2 uv){ return -1.0/(uIP[2][3]*(texture2D(tProf, uv).r*2.0 - 1.0) + uIP[3][3]); }
       vec3 vista(vec2 uv){ float z = prof(uv); vec2 n = uv*2.0 - 1.0; return vec3((n.x*uIP[0][0] + uIP[3][0])*-z, (n.y*uIP[1][1] + uIP[3][1])*-z, z); }
       float ruido(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); return textureLod(tRu, (i + f + 0.5)/64.0, 0.0).r; }
@@ -26,6 +26,10 @@ class Atmosfera extends Pass {
         vec3 l = p - vec3(lado*9.0, 17.5, z); float a = dot(l, vec3(-lado*0.343, -0.939, 0.0)), dd = dot(l, l); if (a <= 0.0 || a*a <= 0.7396*dd) return vec3(0.0);      // fora do cone nao ha luz
         float inv = inversesqrt(max(dd, 0.000001)), c = a*inv, g = 0.62, mu = -dot(l, rd)*inv, q = 1.0 + g*g + 2.0*g*mu, fase = (1.0 - g*g)/(q*sqrt(q))*0.25; return vec3(1.0, 0.93, 0.82)*smoothstep(0.86, 0.985, c)*fase/(1.0 + dd*0.018);
       }
+      vec3 poste(vec3 p, vec3 rd, vec2 o){                                      // holofote de poste na quadra da favela
+        vec3 l = p - vec3(o.x, 11.3, o.y); float a = dot(l, normalize(vec3(-o.x*0.62, -10.5, -o.y*0.12))), dd = dot(l, l); if (a <= 0.0 || a*a <= 0.6*dd) return vec3(0.0);
+        float inv = inversesqrt(max(dd, 0.000001)), g = 0.6, mu = -dot(l, rd)*inv, q = 1.0 + g*g + 2.0*g*mu, fase = (1.0 - g*g)/(q*sqrt(q))*0.25; return vec3(1.0, 0.84, 0.6)*smoothstep(0.78, 0.98, a*inv)*fase/(1.0 + dd*0.03);
+      }
       void main(){
         vec3 pv = vista(vUv); float dist = min(length(pv), 95.0); vec3 ro = uCM[3].xyz, rd = normalize(mat3(uCM)*pv);
         const int N = 44; float passo = dist/float(N), t = passo*alea(gl_FragCoord.xy + fract(uT)*61.0); vec3 soma = vec3(0.0), T = vec3(1.0);
@@ -33,9 +37,9 @@ class Atmosfera extends Pass {
         for (int i = 0; i < N; i++){
           vec3 p = ro + rd*t; t += passo; if (p.y > 21.0) continue;
           float dens = (0.45 + 0.9*ruido(p*vec3(0.22, 0.3, 0.22) + vec3(uT*0.12, -uT*0.03, uT*0.07)) + 0.35*ruido(p*0.9 + uT*0.15))*mix(1.25, 0.75, clamp(p.y/20.0, 0.0, 1.0));
-          float k = clamp(floor((p.z + 25.0)/5.0), 0.0, 9.0)*5.0 - 25.0; vec3 L = facho(p, rd, 1.0, k) + facho(p, rd, 1.0, k + 5.0) + facho(p, rd, -1.0, k) + facho(p, rd, -1.0, k + 5.0);
+          float k = clamp(floor((p.z + 25.0)/5.0), 0.0, 9.0)*5.0 - 25.0; vec3 L = uFav > 0.5 ? (poste(p, rd, vec2(-12.2, -14.0)) + poste(p, rd, vec2(-12.2, 14.0)) + poste(p, rd, vec2(12.2, -14.0)) + poste(p, rd, vec2(12.2, 14.0)))*0.85 : facho(p, rd, 1.0, k) + facho(p, rd, 1.0, k + 5.0) + facho(p, rd, -1.0, k) + facho(p, rd, -1.0, k + 5.0);
           vec3 amb = vec3(0.10, 0.14, 0.21) + vec3(0.16, 0.2, 0.3)*exp(-abs(p.y - 7.2)*0.6)*0.4;
-          amb = mix(amb, vec3(0.17, 0.13, 0.12)*exp(-p.y*0.09), uFora); vec3 S = (L*(1.0 - uFora)*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.055; T *= exp(-(bM*0.5 + bR)*dens*passo);
+          amb = mix(amb, vec3(0.17, 0.13, 0.12)*exp(-p.y*0.09), uFora); if (uFav > 0.5) amb = vec3(0.13, 0.10, 0.17)*exp(-p.y*0.07) + vec3(0.95, 0.42, 0.13)*exp(-abs(abs(p.x) - 14.2)*0.55 - max(0.0, p.y - 2.6)*0.6)*smoothstep(22.0, 17.0, abs(p.z))*0.55; vec3 S = (L*(1.0 - uFora)*(34.0 + 30.0*uE)*(bM + bR) + amb*(bM + bR*1.6)*1.5)*dens; soma += T*S*passo*0.055; T *= exp(-(bM*0.5 + bR)*dens*passo);
         }
         float ao = 1.0;                                                        // oclusao: 14 amostras no hemisferio da superficie
         if (-pv.z < 60.0){ vec3 dx = dFdx(pv), dy = dFdy(pv), nn = normalize(cross(dx, dy)); float raio = 0.55, a0 = alea(gl_FragCoord.yx)*6.283, soma2 = 0.0;
@@ -71,7 +75,8 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
   // espelho do piso (plano y = 0)
   const espelho = new THREE.PerspectiveCamera(), rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 2 });
   const uM = { value: new THREE.Matrix4() }, uR = { value: rt.texture }, uF = { value: 1 }, dir = new THREE.Vector3(), cima = new THREE.Vector3();
-  const comReflexo = mat => { mat.onBeforeCompile = s => {
+  const comReflexo = mat => { const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey(); mat.onBeforeCompile = s => {
+    antes.call(mat, s);
     Object.assign(s.uniforms, { uM, uR, uF });
     s.vertexShader = 'uniform mat4 uM; varying vec4 vEsp;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvEsp = uM*modelMatrix*vec4(position, 1.0);');
     s.fragmentShader = 'uniform sampler2D uR; uniform float uF; varying vec4 vEsp;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `
@@ -80,7 +85,7 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
       vec3 refl = (textureLod(uR, uvE, foco).rgb*2.0 + textureLod(uR, uvE + vec2(0.0, 0.006), foco + 1.0).rgb + textureLod(uR, uvE - vec2(0.0, 0.006), foco + 1.0).rgb)*0.25;
       outgoingLight += min(refl, vec3(6.0))*fr*(1.0 - roughnessFactor*0.8)*uF;
       #include <opaque_fragment>`);
-  }; mat.customProgramCacheKey = () => 'espelho'; mat.needsUpdate = true; return mat; };
+  }; mat.customProgramCacheKey = () => 'espelho' + chave; mat.needsUpdate = true; return mat; };
   comReflexo(piso.material);
   function refletirPiso(){
     camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; dir.set(-e[8], e[9], -e[10]); cima.set(e[4], -e[5], e[6]).negate();
@@ -107,7 +112,7 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
   function compor(){ cena.render(renderer, null, rtCena); const nevoa = N.nevoa && !limpo, base = nevoa ? rtA : rtCena; if (nevoa) atm.render(renderer, rtA, rtCena); if (N.brilho) brilho.render(renderer, null, base, 0, false); saida.render(renderer, rtB, base); lente.render(renderer, null, rtB); }
   function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); const W = w*r | 0, H = h*r | 0; for (const t of [rtCena, rtA, rtB]) t.setSize(W, H); atm.setSize(W, H); brilho.setSize(W, H); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
   tamanho();
-  return { qualidade, semNevoa(v){ limpo = v; }, get nivel(){ return nivel; }, medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (N.reflexo) refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
+  return { qualidade, semNevoa(v){ limpo = v; }, get nivel(){ return nivel; }, medirAmbiente, usarAmbiente, comReflexo, favela(v){ atm.u.uFav.value = v ? 1 : 0; }, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (N.reflexo) refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
     // prepara os shaders da variante atual de luzes para o alvo certo, sem travar
     preparar(){ const a = renderer.getRenderTarget(); renderer.setRenderTarget(rtCena); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(a); return p; } };
 }
