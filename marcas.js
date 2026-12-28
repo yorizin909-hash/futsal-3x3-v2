@@ -4,7 +4,8 @@ export const FONTE = 'LPF';
 export const fonte = n => `400 ${n}px ${FONTE}`;
 export let logoLPF = null, logoGrande = null;               // logo da liga em cartaz (a que estiver ativa)
 export async function carregarMarcas(){
-  const f = new FontFace(FONTE, await (await fetch('assets/fonte.woff2')).arrayBuffer()); await f.load(); document.fonts.add(f);
+  const f = new FontFace(FONTE, await (await fetch('assets/fonte.woff2')).arrayBuffer(), { sizeAdjust: '92%' });      // Chakra Petch, licenca livre OFL (assets/fonte-licenca.txt)
+  await f.load(); document.fonts.add(f);
   const abre = async u => { const i = new Image(); i.src = u; await i.decode(); return i; }; await Promise.all(Object.values(LIGAS).map(async L => { [L.logo, L.logoG] = await Promise.all([abre('assets/' + L.id + '.webp'), abre('assets/' + L.id + '_g.webp')]); })); trocarLiga('lpf');
 }
 const lum = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16)*0.299 + (n >> 8 & 255)*0.587 + (n & 255)*0.114)/255; };
