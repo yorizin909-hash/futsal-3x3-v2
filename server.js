@@ -6,8 +6,8 @@ const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/musica.mp3': ['musica.mp3', 'audio/mpeg'] };
 const JS = 'text/javascript; charset=utf-8';
-for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
-  ['assets/jogador.glb', 'model/gltf-binary'], ['assets/rosto.webp', 'image/webp'], ['assets/rosto_relevo.webp', 'image/webp'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/lpf_g.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
+for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['narrador.js', JS], ['roteiro.js', JS], ['otimizar.js', JS], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+  ['assets/jogador.glb', 'model/gltf-binary'], ['assets/rosto.webp', 'image/webp'], ['assets/rosto_relevo.webp', 'image/webp'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/street.webp', 'image/webp'], ['assets/icone.png', 'image/png'], ['assets/lpf_g.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
 // arquivos ficam na memoria, comprimidos uma vez; o navegador reaproveita a copia enquanto ela nao mudar
 const memoria = new Map();
 function servir(req, res, [nome, tipo]){
@@ -21,7 +21,32 @@ function servir(req, res, [nome, tipo]){
     fs.readFile(local, (e, d) => { if (e){ res.writeHead(404); return res.end('arquivo ausente'); } const guarda = x => { memoria.set(chave, x); pronto(x); }; gz ? zlib.gzip(d, { level: 9 }, (e2, x) => e2 ? (res.writeHead(500), res.end()) : guarda(x)) : guarda(d); });
   });
 }
+// ---------- narracao por IA (opcional): NARRACAO_IA=1 e uma credencial da Anthropic no ambiente ----------
+let narra = null;
+if (process.env.NARRACAO_IA === '1') (async () => {
+  const Anthropic = require('@anthropic-ai/sdk'), cliente = new (Anthropic.default || Anthropic)({ timeout: 25000, maxRetries: 0 });
+  const R = await import('data:text/javascript;base64,' + fs.readFileSync(path.join(__dirname, 'roteiro.js')).toString('base64')); narra = { cliente, R, ativo: true, porIp: new Map(), hora: 0, total: 0 };
+})().catch(e => console.error('Narração por IA indisponível:', e.message));
+const LIMITE_IP = 40, LIMITE_HORA = +process.env.NARRACAO_LIMITE_HORA || 400;      // chamadas por hora: protege a sua conta
+function narrar(req, res){
+  const manda = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if (req.method === 'GET') return manda(200, { ativo: !!narra?.ativo }); if (req.method !== 'POST') return manda(405, {}); if (!narra?.ativo) return manda(503, {});
+  const h = Math.floor(Date.now()/3600e3), ip = req.socket.remoteAddress; if (narra.hora !== h){ narra.hora = h; narra.total = 0; narra.porIp.clear(); } const n = (narra.porIp.get(ip) || 0) + 1; if (n > LIMITE_IP || narra.total >= LIMITE_HORA) return manda(429, {}); narra.porIp.set(ip, n); narra.total++;
+  let corpo = '', grande = false; req.setEncoding('utf8'); req.on('data', d => { if (grande) return; corpo += d; if (corpo.length > 700000){ grande = true; manda(413, {}); req.destroy(); } });
+  req.on('end', async () => {
+    if (grande) return; let m; try { m = JSON.parse(corpo); } catch { return manda(400, {}); } const { R, cliente } = narra; if (!m || !Object.hasOwn(R.CAMPOS, m.tipo) || !m.estado || JSON.stringify(m.estado).length > 9000) return manda(400, {});
+    const img = typeof m.imagem === 'string' && /^[A-Za-z0-9+/=]+$/.test(m.imagem) ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: m.imagem } }] : [];
+    try {
+      const r = await cliente.beta.messages.create({ model: 'claude-opus-5-6', max_tokens: 4000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'low', format: { type: 'json_schema', schema: R.esquema(m.tipo) } }, messages: [{ role: 'user', content: [...img, { type: 'text', text: R.pedido(m.tipo, m.estado) }] }] });
+      if (r.stop_reason !== 'end_turn') return manda(502, {}); const o = R.conferir(m.tipo, JSON.parse(r.content.filter(b => b.type === 'text').map(b => b.text).join(''))); manda(o ? 200 : 502, o || {});
+    } catch (e){
+      const A = require('@anthropic-ai/sdk'); if (e instanceof A.AuthenticationError || e instanceof A.PermissionDeniedError){ narra.ativo = false; console.error('Narração por IA desligada: credencial recusada.'); return manda(503, {}); }
+      if (e instanceof A.RateLimitError) return manda(429, {}); console.error('Narração por IA:', e instanceof A.APIError ? e.status : e.name); manda(502, {});
+    }
+  });
+}
 const server = http.createServer((req, res) => {
+  if (req.url.split('?')[0] === '/narrar') return narrar(req, res);
   const f = FILES[req.url.split('?')[0]];
   if (!f){ res.writeHead(404); return res.end('nao encontrado'); }
   servir(req, res, f);
