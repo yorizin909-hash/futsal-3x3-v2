@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { clone } from './lib/SkeletonUtils.js';
+import { carregarRostos, pessoaNoModelo } from './pessoas3d.js';
 import { pintarCamisa, fonte, contraste, marca, MARCAS, escudo } from './marcas.js';
 import { malha, poros, comDetalhe } from './texturas.js';
 
@@ -9,7 +10,7 @@ export const ESCALA = 1.12;
 let base = null, clips = {}, texCorpo, texCabelo, texRelevo;
 
 // Tamanho aproximado de cada arquivo, usado na barra quando o servidor nao informa o total.
-const GLB = 'assets/jogador.glb', GLB_BYTES = 1516416;
+const GLB = 'assets/jogador.glb', GLB_BYTES = 2880284;
 export async function carregarAnimacoes(progresso, semRelevo){
   const parte = [0, 0, 0, 0], peso = [0.68, 0.03, 0.27, 0.02];
   const avisa = (i, v) => { parte[i] = Math.max(parte[i], Math.min(1, v)); progresso(parte.reduce((s, p, k) => s + p*peso[k], 0)); };
@@ -17,7 +18,7 @@ export async function carregarAnimacoes(progresso, semRelevo){
   const [gltf, corpo, cabelo, relevo] = await Promise.all([
     new GLTFLoader().loadAsync(GLB, e => avisa(0, e.loaded/(e.lengthComputable ? e.total : GLB_BYTES)*0.98)).then(g => { avisa(0, 1); return g; }),
     tex(1, 'assets/corpo.webp', true), tex(2, 'assets/cabelo.webp', true),
-    semRelevo ? (avisa(3, 1), null) : tex(3, 'assets/relevo.webp', false)
+    semRelevo ? (avisa(3, 1), null) : tex(3, 'assets/relevo.webp', false), carregarRostos()
   ]);
   for (const c of gltf.animations) clips[c.name] = c;
   clips.dribleEsq = clips.correEsq?.clone(); clips.dribleDir = clips.correDir?.clone();   // cópias: a corrida lateral usa as originais ao mesmo tempo
@@ -49,18 +50,19 @@ function decalqueCalcao({ time, numero, goleiro, semMarcas }){              // n
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), base = goleiro ? '#1f2937' : time.c2, tinta = contraste(base), x = v => (v + 0.3)/0.6*1024, y = v => 1024 - (v - 0.45)/0.6*1024;
   if (semMarcas) return new THREE.CanvasTexture(c); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = tinta; g.font = fonte(120); g.fillText(numero, x(0.115), y(0.7)); g.drawImage(escudo(time), x(0.115) - 42, y(0.79) - 42, 84, 84); marca(g, MARCAS[time.calcao], x(-0.115), y(0.69), 210, 60, { cor: tinta, ac: tinta }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, goleiro, alterna, tenis = '#ff5a1f', semMarcas }){
+export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, goleiro, alterna, tenis = '#ff5a1f', semMarcas, quem }){
   const arte = { time, numero, nome, goleiro: goleiro ? camisa : null, alterna, semMarcas };
-  const m = clone(base); m.scale.setScalar(ESCALA);
+  const m = clone(base); m.scale.setScalar(ESCALA*(quem?.altura ?? 1));
   texMalha ||= malha(); texPoros ||= poros(); const fino = (mat, ...a) => texRelevo ? comDetalhe(mat, ...a) : mat;
   // tecido: trama fina, brilho aveludado na borda e dobras do relevo original
   const pano = (cor, map, escala = 46) => { const c = new THREE.Color(cor); return fino(new THREE.MeshPhysicalMaterial({ map: map || texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.35, 1.35), color: c.clone().multiplyScalar(1.22), roughness: 0.78, sheen: 0.35, sheenRoughness: 0.5, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.4) }), texMalha, escala, 0.42, 0.25); };
-  const mats = { Shirt: pano('#ffffff', texturaCamisa(arte)), Shorts: calcaoCom(pano(calcao), decalqueCalcao(arte)), Socks: pano(meia, null, 70),
-    Body: fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.2, 1.2), color: pele, roughness: 0.52, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xff8a66), specularIntensity: 0.75 }), texPoros, 34, 0.3, 0.45),        // pele: poros, suor irregular e leve luz avermelhada nas bordas
+  const gente = pessoaNoModelo(m, quem, { fino, texCorpo, texRelevo, texPoros, luva: goleiro && !semMarcas ? tenis : null });
+  const mats = { Shirt: gente.mangas(pano('#ffffff', texturaCamisa(arte)), camisa), Shorts: calcaoCom(pano(calcao), decalqueCalcao(arte)), Socks: pano(meia, null, 70),
+    Body: gente.body,
     Shoes: tenisFutsal(fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }), texPoros, 60, 0.25, 0.4), tenis),
-    Hair: new THREE.MeshStandardMaterial({ map: texCabelo, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 }) };
-  m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = o.name !== 'Hair'; o.receiveShadow = !!texRelevo; o.layers.enable(1); o.material = mats[o.name] || mats.Body; });
-  m.userData.descartar = () => { mats.Shirt.map.dispose(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
+    Hair: gente.mHair(texCabelo) }; mats.Eyelashes = mats.Hair;
+  m.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = !/Eyelash|Pelo/.test(o.name) || (o.name === 'Pelo' && !o.isSkinnedMesh); o.receiveShadow = !!texRelevo; o.layers.enable(1); if (o.name !== 'Pelo') o.material = mats[o.name] || mats.Body; });
+  m.userData.descartar = () => { mats.Shirt.map.dispose(); gente.descartar(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
   return m;
 }
 
@@ -74,13 +76,18 @@ const LOCO = [
 const LOCO_GOL = LOCO.map(l => l.c === 'correEsq' ? { ...l, c: 'golEsq', v: 2.1 } : l.c === 'correDir' ? { ...l, c: 'golDir', v: 2.8 } : l);
 const ACOES = ['dribleEsq', 'dribleDir', 'chuteCorrendo', 'chuteParado', 'passeEsq', 'passeDir', 'dominio', 'joelhada', 'carrinho', 'queda', 'levantar', 'vibrar', 'golAgarraBaixo', 'golAgarraMeio', 'golAgarraAlto',
   'golVoaEsq', 'golVoaDir', 'golFechaEsq', 'golFechaDir', 'golLanca', 'golRola', 'golChutao', 'golOrienta', 'lamentar'];
-const RITMO_MAX = 1.95;
+const RITMO_MAX = 1.8;
+const E1 = new THREE.Euler(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), Q4 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0);
+const AMPLOS = ['LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm'];
+let medias = null;                                            // pose media da corrida: serve para abrir a passada no pique
+function poseMedia(){ if (medias) return medias; medias = {}; for (const t of clips.correFrente.tracks){ const o = t.name.split('.')[0]; if (!AMPLOS.includes(o)) continue; const q = new THREE.Quaternion(t.values[0], t.values[1], t.values[2], t.values[3]); let n = 1; for (let i = 4; i < t.values.length; i += 4){ Q1.set(t.values[i], t.values[i + 1], t.values[i + 2], t.values[i + 3]); q.slerp(Q1, 1/++n); } medias[o] = q; } return medias; }
+const alem = (a, b, k, out) => { if (a.dot(b) < 0) out.set(-b.x, -b.y, -b.z, -b.w); else out.copy(b); return out.set(a.x + (out.x - a.x)*k, a.y + (out.y - a.y)*k, a.z + (out.z - a.z)*k, a.w + (out.w - a.w)*k).normalize(); };
 
 export class Animador {
   constructor(modelo, goleiro){
     this.modelo = modelo; this.mixer = new THREE.AnimationMixer(modelo); this.acoes = {}; this.pilha = []; this.fase = Math.random(); this.tParado = Math.random()*4; this.andar = 0; this.ang = 0;
-    this.loco = goleiro ? LOCO_GOL : LOCO; this.parado = goleiro ? 'golParado' : 'parado';
-    this.osso = n => modelo.getObjectByName(n); this.maoE = this.osso('LeftHand'); this.maoD = this.osso('RightHand'); this.peD = this.osso('RightToeBase');
+    this.loco = goleiro ? LOCO_GOL : LOCO; this.parado = goleiro ? 'golParado' : 'parado'; this.sentido = 1;
+    this.osso = n => modelo.getObjectByName(n); this.ossos = {}; modelo.traverse(o => { if (o.isBone) this.ossos[o.name] = o; }); this.osso = n => this.ossos[n]; this.mov = { frente: 0, lado: 0, giro: 0, olhar: null, bola: false }; this.incF = this.incL = 0; this.cabeca = new THREE.Quaternion(); this.pose = null; this.wPose = 0; this.antes = null; this.maoE = this.osso('LeftHand'); this.maoD = this.osso('RightHand'); this.peD = this.osso('RightToeBase');
   }
   acao(nome){
     let a = this.acoes[nome]; if (!a){ a = this.acoes[nome] = this.mixer.clipAction(clips[nome]); a.play(); a.setEffectiveWeight(0); } return a;
@@ -91,7 +98,7 @@ export class Animador {
     this.pilha.push({ nome, de, ate: Math.min(ate ?? 1e9, clips[nome].duration - 0.002), vel, entra, sai, fim, depois, acelera, t: de, w: 0, saindo: false, dir: 1 });
   }
   parar(){ for (const x of this.pilha) x.saindo = true; }
-  limpar(){ this.pilha.length = 0; }
+  limpar(){ this.pilha.length = 0; this.pose = null; }
   get atual(){ const x = this.pilha[this.pilha.length - 1]; return x && !x.saindo ? x : null; }
   // vx, vz: velocidade no espaco do corpo (x = esquerda, z = frente)
   atualizar(dt, vx, vz){
@@ -117,12 +124,41 @@ export class Animador {
     if (v > 0.3){ let d = Math.atan2(vx, vz) - this.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); this.ang += d*Math.min(1, dt*14); }
     const L = this.loco, u = (((this.ang/(P/4)) % 8) + 8) % 8, i0 = Math.floor(u) % 8, i1 = (i0 + 1) % 8, k = u - Math.floor(u);
     const nat = (L[i0].v*(1 - k) + L[i1].v*k)*ESCALA, dur = clips[L[i0].c].duration*(1 - k) + clips[L[i1].c].duration*k;
-    this.fase = (this.fase + dt*Math.min(RITMO_MAX, Math.max(0.5, v/nat))/dur) % 1; this.tParado = (this.tParado + dt) % clips[this.parado].duration;
+    this.fase = (this.fase + dt*Math.min(RITMO_MAX, Math.max(0.5, v/nat))/dur) % 1; if (this.parado === 'parado' && !this.mov.bola){ this.tParado += dt*this.sentido*0.8; if (this.tParado > 1.2){ this.sentido = -1; if (this.tParado > 1.4) this.tParado = 1.2; } if (this.tParado < 0.05) this.sentido = 1; this.tParado = Math.max(0, this.tParado); } else this.tParado = (this.tParado + dt) % clips[this.parado].duration;   // sem a bola nos pes, so balanca o corpo
     const poe = (l, w) => { if (w < 0.001) return; const a = this.acao(l.c); a.time = ((this.fase + l.f) % 1)*a.getClip().duration; a.peso = w; };
     poe(L[i0], resto*this.andar*(1 - k)); poe(L[i1], resto*this.andar*k);
     const p = this.acao(this.parado); p.time = this.tParado; p.peso = resto*(1 - this.andar);
     for (const n in this.acoes) this.acoes[n].setEffectiveWeight(this.acoes[n].peso);
-    this.mixer.update(0); if (this.hino > 0) this.poseHino(this.hino); else if (this.alcance) this.poseHino(0);
+    this.mixer.update(0); this.natural(dt, v, resto); if (this.hino > 0) this.poseHino(this.hino); else if (this.alcance) this.poseHino(0);
+    this.aplicarPose(dt);
+  }
+  // o que faz o movimento parecer vivo: passada que abre no pique, corpo que inclina na curva e na arrancada, cabeca que procura a bola, respiracao
+  natural(dt, v, resto){
+    const m = this.mov, O = this.ossos, pique = Math.max(0, Math.min(1, (v - 3)/3.6))*this.andar*resto; if (pique > 0.02){ const M = poseMedia(); for (const n of AMPLOS){ const k = 1 + pique*(n.includes('UpLeg') ? 0.34 : n.includes('Leg') ? 0.16 : 0.3); O[n].quaternion.copy(alem(M[n], O[n].quaternion, k, Q2)); } }
+    const s = 1 - Math.exp(-dt*7), solto = this.pose ? 0.25 : resto; this.incF += (Math.max(-0.2, Math.min(0.27, m.frente*0.021 + pique*0.09))*solto - this.incF)*s; this.incL += (Math.max(-0.3, Math.min(0.3, -m.lado*0.026))*solto - this.incL)*s;
+    this.modelo.rotation.set(this.incF, 0, this.incL); this.modelo.position.y = 0; this.resp = (this.resp || Math.random()*6) + dt*(1.5 + v*0.35); const r = Math.sin(this.resp)*0.018; Q1.setFromAxisAngle(V1.set(1, 0, 0), r - this.incF*0.35); O.Spine1.quaternion.multiply(Q1); Q1.setFromAxisAngle(V1.set(0, 0, 1), -this.incL*0.45); O.Spine2.quaternion.multiply(Q1);
+    // cabeca: mira a bola ate 70 graus para cada lado
+    let ax = 0, ay = 0; if (this.semOlhar > 0) this.semOlhar -= dt; if (m.olhar && resto > 0.3){ const H = this.modelo.parent || this.modelo; H.updateWorldMatrix(true, false); V1.copy(m.olhar); H.worldToLocal(V1); const h = 1.72*this.modelo.scale.y; ay = Math.atan2(V1.x, V1.z); ax = -Math.atan2(V1.y - h, Math.max(0.6, Math.hypot(V1.x, V1.z))); if (Math.abs(ay) > 2.2) ay = ax = 0; ay = Math.max(-1.15, Math.min(1.15, ay)); ax = Math.max(-0.35, Math.min(0.6, ax)); if (this.semOlhar > 0){ ay = ay > 0 ? -1.1 : 1.1; ax = -0.1; } }
+    Q1.setFromEuler(E1.set(ax*0.45*resto, ay*0.62*resto, 0, 'YXZ')); this.cabeca.slerp(Q1, 1 - Math.exp(-dt*9)); O.Neck.quaternion.multiply(Q2.identity().slerp(this.cabeca, 0.4)); O.Head.quaternion.multiply(Q2.identity().slerp(this.cabeca, 0.6));
+    // suaviza trancos entre animacoes e nao deixa o pe entrar no chao
+    if (!this.antes){ this.antes = {}; for (const n in O) this.antes[n] = O[n].quaternion.clone(); } else { const k = 1 - Math.exp(-dt*34); for (const n in O){ this.antes[n].slerp(O[n].quaternion, dt ? k : 1); O[n].quaternion.copy(this.antes[n]); } }
+    this.modelo.updateMatrixWorld(true); const base = this.modelo.parent ? this.modelo.parent.getWorldPosition(V3).y : 0; let mn = 9; for (const n of ['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot']) mn = Math.min(mn, V2.setFromMatrixPosition(O[n].matrixWorld).y - base - (n.includes('Toe') ? 0.035 : 0.08)); if (mn < 0) this.modelo.position.y -= mn;
+  }
+  // ---------- poses comandadas (dribles e comemoracoes): pes e maos vao ate um ponto, o corpo gira, inclina e pula ----------
+  mirar(osso, filho, para, w){ const b = this.ossos[osso], f = this.ossos[filho]; V1.setFromMatrixPosition(f.matrixWorld).sub(V2.setFromMatrixPosition(b.matrixWorld)).normalize(); Q1.setFromUnitVectors(V1, para); b.getWorldQuaternion(Q2); Q1.multiply(Q2); b.parent.getWorldQuaternion(Q2).invert(); b.quaternion.slerp(Q2.multiply(Q1), w); b.updateMatrixWorld(true); }
+  alcancar(a, b, c, alvo, polo, w){                            // dois ossos ate o alvo (mundo)
+    const O = this.ossos, S = V3.setFromMatrixPosition(O[a].matrixWorld).clone(), E = V4.setFromMatrixPosition(O[b].matrixWorld).clone(), H = new THREE.Vector3().setFromMatrixPosition(O[c].matrixWorld), l1 = S.distanceTo(E), l2 = E.distanceTo(H), d = alvo.clone().sub(S), l = Math.max(0.12, Math.min(d.length(), (l1 + l2)*0.998)); d.normalize(); const x = (l1*l1 - l2*l2 + l*l)/(2*l), y = Math.sqrt(Math.max(0, l1*l1 - x*x)), p = polo.clone().addScaledVector(d, -polo.dot(d)).normalize();
+    this.mirar(a, b, d.clone().multiplyScalar(x).addScaledVector(p, y).normalize(), w); this.mirar(b, c, S.addScaledVector(d, l).sub(new THREE.Vector3().setFromMatrixPosition(O[b].matrixWorld)).normalize(), w);
+  }
+  aplicarPose(dt){
+    const alvoW = this.pose ? 1 : 0; this.wPose += (alvoW - this.wPose)*(1 - Math.exp(-dt*(this.pose ? 26 : 14))); if (this.pose) this.ultima = this.pose; const p = this.ultima; if (!p || this.wPose < 0.01){ if (!this.pose) this.ultima = null; return; }
+    const w = this.wPose, m = this.modelo, O = this.ossos, H = m.parent || m, k = m.scale.y;
+    m.rotation.set(m.rotation.x + (p.incF || 0)*w, (p.giro || 0)*w, m.rotation.z + (p.incL || 0)*w, 'YXZ'); if (p.volta){ const c = 0.95*k; m.rotation.x += p.volta*w; m.position.y += (c - Math.cos(p.volta)*c)*w; m.position.z = -Math.sin(p.volta)*c*w; } else m.position.z = 0; m.position.y += (p.alt || 0)*w; m.updateMatrixWorld(true);
+    const guia = H.getWorldQuaternion(new THREE.Quaternion()), local = a => H.localToWorld(new THREE.Vector3(a[0], a[1], a[2])), eixo = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(guia); if (p.giro) guia.multiply(Q1.setFromAxisAngle(Y, p.giro*w));
+    if (p.encolhe){ for (const [n, a] of [['LeftUpLeg', -1.5], ['RightUpLeg', -1.5], ['LeftLeg', 1.9], ['RightLeg', 1.9]]){ Q1.setFromAxisAngle(V1.set(1, 0, 0), a*p.encolhe*w); O[n].quaternion.multiply(Q1); } }
+    if (p.costas) { Q1.setFromAxisAngle(V1.set(1, 0, 0), p.costas*w); O.Spine1.quaternion.multiply(Q1); } if (p.torce){ Q1.setFromAxisAngle(V1.set(0, 1, 0), p.torce*w); O.Spine1.quaternion.multiply(Q1); O.Spine2.quaternion.multiply(Q1); } if (p.cabeca){ Q1.setFromEuler(E1.set(p.cabeca[0]*w, p.cabeca[1]*w, 0, 'YXZ')); O.Head.quaternion.multiply(Q1); } m.updateMatrixWorld(true);
+    for (const [L, pe] of [['Right', p.d], ['Left', p.e]]) if (pe){ const f = O[L + 'Foot'], q = f.getWorldQuaternion(new THREE.Quaternion()), pol = pe[3] ?? 0; this.alcancar(L + 'UpLeg', L + 'Leg', L + 'Foot', local(pe), eixo((L === 'Left' ? 0.18 : -0.18) + pol, 0.15, 1), w); f.parent.getWorldQuaternion(Q2).invert(); Q3.setFromAxisAngle(eixo(1, 0, 0), pe[4] ?? 0); f.quaternion.slerp(Q2.multiply(Q3.multiply(q)), w*0.85); f.updateMatrixWorld(true); }
+    for (const [L, mao] of [['Right', p.md], ['Left', p.me]]) if (mao) this.alcancar(L + 'Arm', L + 'ForeArm', L + 'Hand', local(mao), eixo((L === 'Left' ? 0.7 : -0.7), -0.6, mao[3] ?? -0.35), w);
   }
   // hino: mao direita no peito e braco esquerdo esticado ao lado do corpo
   poseHino(w){

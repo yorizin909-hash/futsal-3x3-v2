@@ -18,7 +18,7 @@ export function criarCenas({ exterior, visual, arbitro, THREE, camera, state, pl
     else if (modo === 1){ p = V(eu.pos.x*0.86, 3.5, Math.min(28.5, eu.pos.z + 7.4)); a = V(THREE.MathUtils.lerp(eu.pos.x, foco.x, 0.45), 0.9, THREE.MathUtils.lerp(eu.pos.z - 5.5, foco.z - 1, 0.4)); f = 52; }
     else { p = V(foco.x*0.4, 10.4, Math.min(29.5, foco.z*0.9 + 17.2)); a = V(foco.x*0.45, 0, foco.z*0.9 - 1.2); f = 46; }
     if (tGol > 0 && autor){ p = V(THREE.MathUtils.clamp(autor.pos.x + Math.sin(autor.dir)*4.6 + 0.8, -9.4, 9.4), 1.5, THREE.MathUtils.clamp(autor.pos.z + Math.cos(autor.dir)*4.6, -18, 18)); a = V(autor.pos.x, 1.35, autor.pos.z); f = 38; }
-    if (fixo && !seco) return [fixo.p, fixo.a, fixo.f];
+    if (fixo && !seco){ if (!fixo.macio) return [fixo.p, fixo.a, fixo.f]; const q = 1 - Math.exp(-dt*fixo.macio*(pos.distanceTo(fixo.p) > 9 ? 40 : 1)); return [pos.clone().lerp(fixo.p, q), alvo.clone().lerp(fixo.a, Math.min(1, q*1.4)), camera.fov + (fixo.f - camera.fov)*q]; }
     const q = seco ? 1 : 1 - Math.exp(-dt*(modo === 1 ? 5.5 : 3.6)); return [pos.clone().lerp(p, q), alvo.clone().lerp(a, q), camera.fov + (f - camera.fov)*q];
   }
 

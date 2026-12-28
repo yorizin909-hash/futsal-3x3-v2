@@ -112,6 +112,6 @@ export function pintarCamisa(g, base, { time, numero, nome, goleiro, alterna, se
   const texto = (s, x, y, n, larg) => { g.font = fonte(n); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; if (dupla){ g.lineWidth = n*0.13; g.strokeStyle = contraste(tinta); g.strokeText(s, x, y, larg); } g.fillStyle = tinta; g.fillText(s, x, y, larg); };
   const selo = (m, x, y, w, h) => { const M = MARCAS[m]; if (dupla){ g.fillStyle = c1; g.beginPath(); g.roundRect(x - w/2 - 7, y - h/2 - 4, w + 14, h + 8, 5); g.fill(); } const mesma = Math.abs(lum(M.ac) - lum(c1)) < 0.42; marca(g, M, x, y, w, h, { cor: tinta, ac: mesma ? tinta : M.ac }); };
   if (semMarcas){ g.drawImage(logoLPF, 193, 240, 60, 60); texto('ÁRBITRO', 560, 720, 34, 170); return; }
-  selo(alterna ? time.reserva : time.master, 171, 356, 204, 54); g.drawImage(escudo(time), 197, 244, 52, 52); g.drawImage(logoLPF, 92, 246, 46, 46);
+  selo(alterna ? time.reserva : time.master, 171, 356, 184, 50); g.drawImage(escudo(time), 197, 244, 52, 52); g.drawImage(logoLPF, 92, 246, 46, 46);
   texto(String(nome).toUpperCase(), 560, 694, 25, 150); texto(numero, 560, 780, 132); selo(time.costas, 560, 876, 150, 26); selo(time.manga, 382, 470, 84, 24); selo(time.manga, 925, 632, 84, 24); g.drawImage(logoLPF, 360, 410, 44, 44);
 }
