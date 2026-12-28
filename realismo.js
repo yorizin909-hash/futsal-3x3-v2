@@ -1,6 +1,6 @@
 // Imagem final: reflexo real no piso, luz ambiente medida na propria arena, brilho dos refletores e acabamento de camera.
 import * as THREE from 'three';
-import { texturaRuido3D } from './otimizar.js';
+import { texturaRuido3D, densidade } from './otimizar.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/postprocessing/OutputPass.js';
@@ -99,10 +99,15 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
         c += (c - b)*0.22; float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 1.16)*vec3(0.965, 1.0, 1.045); c = mix(c, c*c*(3.0 - 2.0*c), 0.55);
         float d = distance(vUv, vec2(0.5)); c *= 1.0 - smoothstep(0.42, 0.95, d)*0.34; c += (alea(vUv*vec2(913.0, 717.0)) - 0.5)*0.022; gl_FragColor = vec4(c, 1.0); }` });
   lente.renderToScreen = true;
-  function compor(){ cena.render(renderer, null, rtCena); atm.render(renderer, rtA, rtCena); brilho.render(renderer, null, rtA, 0, false); saida.render(renderer, rtB, rtA); lente.render(renderer, null, rtB); }
+  // niveis graficos: 4 = tudo ligado; cada degrau abaixo corta o que mais pesa
+  const NIVEIS = [{ escala: 0.45, am: 0, sombra: 1024, reflexo: 0, nevoa: 0, brilho: 0, gente: 0.35 }, { escala: 0.62, am: 2, sombra: 1024, reflexo: 0, nevoa: 0, brilho: 1, gente: 0.6 }, { escala: 0.78, am: 4, sombra: 2048, reflexo: 1, nevoa: 0, brilho: 1, gente: 0.8 }, { escala: 0.9, am: 4, sombra: 2048, reflexo: 1, nevoa: 1, brilho: 1, gente: 1 }, { escala: 1, am: 8, sombra: 4096, reflexo: 1, nevoa: 1, brilho: 1, gente: 1 }];
+  let N = NIVEIS[4], nivel = 4; const escalaCheia = renderer.getPixelRatio();
+  function qualidade(n, luzes){ n = Math.max(0, Math.min(4, n | 0)); if (n === nivel) return; nivel = n; N = NIVEIS[n]; renderer.setPixelRatio(escalaCheia*N.escala); if (rtCena.samples !== N.am){ rtCena.samples = N.am; rtCena.dispose(); } uF.value = N.reflexo;
+    for (const l of luzes) if (l.shadow.mapSize.x !== N.sombra){ l.shadow.mapSize.setScalar(N.sombra); l.shadow.map?.dispose(); l.shadow.map = null; } densidade(N.gente); tamanho(); }
+  function compor(){ cena.render(renderer, null, rtCena); const base = N.nevoa ? rtA : rtCena; if (N.nevoa) atm.render(renderer, rtA, rtCena); if (N.brilho) brilho.render(renderer, null, base, 0, false); saida.render(renderer, rtB, base); lente.render(renderer, null, rtB); }
   function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); const W = w*r | 0, H = h*r | 0; for (const t of [rtCena, rtA, rtB]) t.setSize(W, H); atm.setSize(W, H); brilho.setSize(W, H); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
   tamanho();
-  return { medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
+  return { qualidade, get nivel(){ return nivel; }, medirAmbiente, usarAmbiente, comReflexo, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (N.reflexo) refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
     // prepara os shaders da variante atual de luzes para o alvo certo, sem travar
     preparar(){ const a = renderer.getRenderTarget(); renderer.setRenderTarget(rtCena); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(a); return p; } };
 }

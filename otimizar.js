@@ -2,16 +2,18 @@
 import * as THREE from 'three';
 import { mergeGeometries, deinterleaveAttribute } from './lib/BufferGeometryUtils.js';
 
+const TORCIDA = []; let fator = 1;
+export function densidade(f){ fator = f; for (const m of TORCIDA) m.count = Math.ceil(m.userData.cheio*f); }
 // Divide uma multidao instanciada em blocos por regiao; cada bloco fora da camera e descartado inteiro.
 export function dividir(mestre, pai, celula = 7, folga = 2.2){
   const M = mestre.instanceMatrix.array, G = mestre.geometry, blocos = new Map(), nomes = Object.keys(G.attributes), porInst = nomes.filter(n => G.attributes[n].isInstancedBufferAttribute), partes = [];
   for (let i = 0; i < mestre.count; i++){ const k = [12, 13, 14].map((q, j) => Math.floor(M[i*16 + q]/(j === 1 ? 5 : celula))).join(); if (!blocos.has(k)) blocos.set(k, []); blocos.get(k).push(i); }
-  for (const ids of blocos.values()){
+  for (const ids of blocos.values()){ if (!mestre.userData.cadeira) ids.sort((a, b) => (a*7919 % 1009) - (b*7919 % 1009));      // ordem embaralhada: ao reduzir a torcida, somem pessoas espalhadas
     const g = new THREE.BufferGeometry(); g.setIndex(G.index); for (const n of nomes) if (!porInst.includes(n)) g.setAttribute(n, G.attributes[n]);      // os vertices sao compartilhados, nao copiados
     for (const n of porInst) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(ids.length*G.attributes[n].itemSize), G.attributes[n].itemSize));
     const m = new THREE.InstancedMesh(g, mestre.material, ids.length), cx = new THREE.Box3(), v = new THREE.Vector3(); if (mestre.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(ids.length*3), 3);
     ids.forEach((i, j) => { for (let q = 0; q < 16; q++) m.instanceMatrix.array[j*16 + q] = M[i*16 + q]; cx.expandByPoint(v.set(M[i*16 + 12], M[i*16 + 13] + 1, M[i*16 + 14])); });
-    m.boundingSphere = cx.getBoundingSphere(new THREE.Sphere()); m.boundingSphere.radius += folga; m.castShadow = mestre.castShadow; m.receiveShadow = mestre.receiveShadow; m.layers.mask = mestre.layers.mask; Object.assign(m.userData, mestre.userData); m.matrixAutoUpdate = false; pai.add(m); partes.push({ m, ids });
+    m.boundingSphere = cx.getBoundingSphere(new THREE.Sphere()); m.boundingSphere.radius += folga; m.castShadow = mestre.castShadow; m.receiveShadow = mestre.receiveShadow; m.layers.mask = mestre.layers.mask; Object.assign(m.userData, mestre.userData); m.matrixAutoUpdate = false; pai.add(m); partes.push({ m, ids }); if (!mestre.userData.cadeira){ TORCIDA.push(m); m.userData.cheio = ids.length; m.count = Math.ceil(ids.length*fator); }
   }
   function sincronizar(){                                     // leva cores e dados do mestre para os blocos
     for (const { m, ids } of partes){ const copia = (de, para, n) => { ids.forEach((i, j) => { for (let q = 0; q < n; q++) para.array[j*n + q] = de.array[i*n + q]; }); para.needsUpdate = true; }; if (mestre.instanceColor) copia(mestre.instanceColor, m.instanceColor, 3); for (const n of porInst) copia(G.attributes[n], m.geometry.attributes[n], G.attributes[n].itemSize); }

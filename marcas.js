@@ -1,17 +1,18 @@
-// Identidade da Liga Premier de Futsal: fonte, logo da liga, patrocinadores e clubes. Todas as marcas e clubes sao ficticios.
+import { MARCAS_BR, CLUBES_BR } from './ligabr.js';
+// Identidade das ligas: fonte, logo da liga, patrocinadores e clubes. Todas as marcas e clubes sao ficticios.
 export const FONTE = 'LPF';
 export const fonte = n => `400 ${n}px ${FONTE}`;
-export let logoLPF = null, logoGrande = null;
+export let logoLPF = null, logoGrande = null;               // logo da liga em cartaz (a que estiver ativa)
 export async function carregarMarcas(){
   const f = new FontFace(FONTE, await (await fetch('assets/fonte.woff2')).arrayBuffer()); await f.load(); document.fonts.add(f);
-  logoLPF = new Image(); logoLPF.src = 'assets/lpf.webp'; logoGrande = new Image(); logoGrande.src = 'assets/lpf_g.webp'; await Promise.all([logoLPF.decode(), logoGrande.decode()]);
+  const abre = async u => { const i = new Image(); i.src = u; await i.decode(); return i; }; await Promise.all(Object.values(LIGAS).map(async L => { [L.logo, L.logoG] = await Promise.all([abre('assets/' + L.id + '.webp'), abre('assets/' + L.id + '_g.webp')]); })); trocarLiga('lpf');
 }
 const lum = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16)*0.299 + (n >> 8 & 255)*0.587 + (n & 255)*0.114)/255; };
 export const contraste = c => lum(c) > 0.55 ? '#0b1220' : '#ffffff';
 const TAU = Math.PI*2, P = (g, pts, fecha = true) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (fecha) g.closePath(); }, disco = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, TAU); };
 
 // ---------- patrocinadores: icone em uma caixa de -50 a 50, com cor principal (a) e secundaria (b) ----------
-export const MARCAS = [
+const MARCAS_LPF = [
   { nome: 'ApiceBet', t: [['APICE', 0], ['BET', 1]], fundo: '#0b0f1e', cor: '#ffffff', ac: '#f5b915', icone(g, a, b){ g.fillStyle = b; P(g, [[0, -46], [46, 40], [20, 40], [0, 0], [-20, 40], [-46, 40]]); g.fill(); g.fillStyle = a; P(g, [[0, 14], [12, 40], [-12, 40]]); g.fill(); } },
   { nome: 'PlacarX', t: [['PLACAR', 0], ['X', 1]], fundo: '#e11d2e', cor: '#ffffff', ac: '#111318', icone(g, a, b){ g.lineCap = 'butt'; g.lineWidth = 20; g.strokeStyle = a; P(g, [[-38, -40], [38, 40]], false); g.stroke(); g.strokeStyle = b; P(g, [[38, -40], [12, -12.6]], false); g.stroke(); P(g, [[-12, 12.6], [-38, 40]], false); g.stroke(); } },
   { nome: 'GolazoPlay', t: [['GOLAZO', 0], ['PLAY', 1]], fundo: '#4c1d95', cor: '#ffffff', ac: '#37f3a4', icone(g, a, b){ g.fillStyle = b; disco(g, 0, 0, 45); g.fill(); g.fillStyle = '#4c1d95'; P(g, [[-14, -25], [28, 0], [-14, 25]]); g.fill(); g.strokeStyle = b; g.lineWidth = 5; for (const y of [-14, 0, 14]){ P(g, [[-62, y], [-50, y]], false); g.stroke(); } } },
@@ -32,7 +33,7 @@ export function marca(g, m, x, y, w, h, { cor, ac, icone = true } = {}){
   let px = 0; m.t.forEach(([s, c], i) => { g.fillStyle = c ? b : a; g.fillText(s, px, 6); px += lt[i]; }); g.restore();
 }
 export function liga(g, x, y, h, { cor = '#fff', texto = true } = {}){           // logo da liga + sigla
-  g.save(); g.font = fonte(h*0.86); g.textBaseline = 'middle'; const w = texto ? g.measureText('LPF').width + h*0.12 : 0; g.drawImage(logoLPF, x - (h + w)/2, y - h/2, h, h); if (texto){ g.fillStyle = cor; g.textAlign = 'left'; g.fillText('LPF', x - (h + w)/2 + h*1.1, y + h*0.05); } g.restore();
+  g.save(); g.font = fonte(h*0.86); g.textBaseline = 'middle'; const w = texto ? g.measureText(LIGA.sigla).width + h*0.12 : 0; g.drawImage(logoLPF, x - (h + w)/2, y - h/2, h, h); if (texto){ g.fillStyle = cor; g.textAlign = 'left'; g.fillText(LIGA.sigla, x - (h + w)/2 + h*1.1, y + h*0.05); } g.restore();
 }
 
 // ---------- clubes ----------
@@ -56,6 +57,7 @@ const S = { // simbolos dos escudos, caixa de -50 a 50
   asas(g){ for (const s of [-1, 1]) for (let i = 0; i < 4; i++){ P(g, [[s*4, -8 + i*13], [s*(50 - i*8), -34 + i*15], [s*(40 - i*7), -12 + i*14]]); g.fill(); } disco(g, 0, -20, 9); g.fill(); },
   caravela(g){ P(g, [[-44, 22], [44, 22], [28, 44], [-28, 44]]); g.fill(); g.fillRect(-3, -48, 6, 68); g.beginPath(); g.moveTo(6, -42); g.quadraticCurveTo(48, -20, 38, 14); g.lineTo(6, 14); g.fill(); g.beginPath(); g.moveTo(-6, -34); g.quadraticCurveTo(-38, -14, -32, 14); g.lineTo(-6, 14); g.fill(); },
   arvore(g){ P(g, [[0, -50], [28, -14], [14, -14], [36, 12], [18, 12], [44, 36], [-44, 36], [-18, 12], [-36, 12], [-14, -14], [-28, -14]]); g.fill(); g.fillRect(-6, 36, 12, 12); },
+  cruzeiro(g){ for (const [x, y, r] of [[0, -32, 13], [0, 34, 15], [-29, -4, 12], [29, -9, 12], [11, 12, 7]]){ g.beginPath(); for (let i = 0; i < 10; i++){ const k = i*TAU/10 - TAU/4, q = i % 2 ? r*0.42 : r; g.lineTo(x + Math.cos(k)*q, y + Math.sin(k)*q); } g.fill(); } },
   moinho(g){ for (let i = 0; i < 4; i++){ g.save(); g.rotate(i*TAU/4 + 0.45); P(g, [[-3, -8], [-3, -50], [17, -46], [15, -12]]); g.fill(); g.restore(); } disco(g, 0, 0, 9); g.fill(); }
 };
 // [sigla, nome, pais, cor principal, cor secundaria, simbolo, forma do escudo, desenho da camisa]
@@ -68,10 +70,18 @@ const CLUBES = [
   ['LUZ', 'Luz de Paris', 'França', '#004170', '#da291c', 'diamante', 1, 'faixaCentral'], ['ASA', 'Asas de Lisboa', 'Portugal', '#e30613', '#f8fafc', 'asas', 2, 'ombros'], ['CAR', 'Caravela do Porto', 'Portugal', '#00428c', '#f8fafc', 'caravela', 0, 'listras'],
   ['FLO', 'Floresta de Lisboa', 'Portugal', '#00805a', '#f8fafc', 'arvore', 3, 'aros'], ['MOI', 'Moinho de Amsterdã', 'Holanda', '#f8fafc', '#d2122e', 'moinho', 2, 'faixaCentral']
 ];
-export const TIMES = CLUBES.map(([short, name, country, c1, c2, simbolo, forma, padrao], i) => { // cada clube tem uma combinacao de patrocinios que nao se repete
+const TIMES_LPF = CLUBES.map(([short, name, country, c1, c2, simbolo, forma, padrao], i) => { // cada clube tem uma combinacao de patrocinios que nao se repete
   const master = i % 12, reserva = (master + 6) % 12, livres = [...Array(12).keys()].filter(k => k !== master && k !== reserva), q = i >= 12 ? 5 : 0;
   return { id: short.toLowerCase(), short, name, country, c1, c2, simbolo, forma, padrao, n: i, master, reserva, manga: livres[(i*3 + 1 + q) % 10], costas: livres[(i*3 + 4 + q) % 10], calcao: livres[(i*3 + 8 + q) % 10] };
 });
+// na LBF sao 45 marcas: cada clube leva cinco, e todas aparecem em pelo menos dois
+const TIMES_LBF = CLUBES_BR.map(([short, name, country, c1, c2, simbolo, forma, padrao], i) => { const N = MARCAS_BR.length, s = k => (i*5 + k*9 + (i/9 | 0)*4) % N; return { id: 'br-' + short.toLowerCase(), short, name, country, c1, c2, simbolo, forma, padrao, n: i, master: s(0), reserva: s(1), manga: s(2), costas: s(3), calcao: s(4) }; });
+export const LIGAS = {
+  lpf: { id: 'lpf', sigla: 'LPF', nome: 'Liga Premier de Futsal', marcas: MARCAS_LPF, times: TIMES_LPF, escura: '#071638', viva: '#ffd21f', extra: '#00a94f', piso: [3, 9], foraPiso: 'rgba(58,28,8,.42)', inicial: ['cdm', 'sol'] },
+  lbf: { id: 'lbf', sigla: 'LBF', nome: 'Liga Brasileira de Futsal', marcas: MARCAS_BR, times: TIMES_LBF, escura: '#002a6e', viva: '#ffdf00', extra: '#009b3a', piso: [10, 5], foraPiso: 'rgba(0,74,38,.66)', inicial: ['br-gav', 'br-bfu'] }
+};
+export let LIGA = LIGAS.lpf, MARCAS = MARCAS_LPF, TIMES = TIMES_LPF;
+export function trocarLiga(id){ LIGA = LIGAS[id]; MARCAS = LIGA.marcas; TIMES = LIGA.times; logoLPF = LIGA.logo; logoGrande = LIGA.logoG; }
 const FORMAS = [
   g => { g.beginPath(); g.moveTo(-42, -50); g.lineTo(42, -50); g.lineTo(42, 6); g.quadraticCurveTo(40, 40, 0, 58); g.quadraticCurveTo(-40, 40, -42, 6); g.closePath(); },
   g => { g.beginPath(); g.moveTo(0, -56); g.quadraticCurveTo(24, -44, 46, -46); g.quadraticCurveTo(48, 26, 0, 58); g.quadraticCurveTo(-48, 26, -46, -46); g.quadraticCurveTo(-24, -44, 0, -56); g.closePath(); },
@@ -81,7 +91,7 @@ const cacheEsc = new Map();
 export function escudo(t){                                    // canvas 256 x 256
   if (cacheEsc.has(t.id + t.c1)) return cacheEsc.get(t.id + t.c1);
   const c = document.createElement('canvas'); c.width = c.height = 768; const g = c.getContext('2d'); g.scale(3, 3); g.translate(128, 126); g.scale(2.02, 2.02);
-  const ouro = '#e8c25a', forma = FORMAS[t.forma], escuro = lum(t.c1) < lum(t.c2) ? t.c1 : t.c2, claro = escuro === t.c1 ? t.c2 : t.c1; forma(g); g.fillStyle = escuro; g.fill(); g.save(); g.clip(); const baixa = t.forma >= 2 ? 9 : 0; g.fillStyle = claro; g.fillRect(-60, -60, 120, 27 + baixa); g.globalAlpha = 0.16; g.fillStyle = '#fff'; g.fillRect(0, -33 + baixa, 60, 120); g.globalAlpha = 1; g.restore();
+  const ouro = '#e8c25a', forma = FORMAS[t.forma], escuro = t.id.startsWith('br-') && lum(t.c1) < 0.6 ? t.c1 : lum(t.c1) < lum(t.c2) ? t.c1 : t.c2, claro = escuro === t.c1 ? t.c2 : t.c1; forma(g); g.fillStyle = escuro; g.fill(); g.save(); g.clip(); const baixa = t.forma >= 2 ? 9 : 0; g.fillStyle = claro; g.fillRect(-60, -60, 120, 27 + baixa); g.globalAlpha = 0.16; g.fillStyle = '#fff'; g.fillRect(0, -33 + baixa, 60, 120); g.globalAlpha = 1; g.restore();
   g.lineWidth = 6; g.strokeStyle = '#0a0f1c'; forma(g); g.stroke(); g.lineWidth = 3; g.strokeStyle = ouro; forma(g); g.stroke();
   g.fillStyle = contraste(claro); g.font = fonte(17); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.short, 0, -40 + baixa*0.6);
   const s = document.createElement('canvas'); s.width = s.height = 600; const q = s.getContext('2d'); q.translate(300, 300); q.scale(5.7, 5.7); q.fillStyle = q.strokeStyle = lum(escuro) > 0.55 ? '#0b1220' : lum(claro) > 0.3 ? claro : '#fff'; S[t.simbolo](q); g.drawImage(s, -29 + baixa*0.3, -26 + baixa*0.6, 60 - baixa*0.6, 60 - baixa*0.6);

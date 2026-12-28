@@ -2,7 +2,7 @@
 // criarArena() monta a cena e devolve { setTimes, placar, festa, atualizar }.
 import * as THREE from 'three';
 import { concreto as texConcreto, metalEscovado, plastico, tabuas, ruido, cinza } from './texturas.js';
-import { fonte, MARCAS, marca, liga, escudo, logoLPF, logoGrande, contraste } from './marcas.js';
+import { fonte, LIGA, MARCAS, marca, liga, escudo, logoLPF, logoGrande, contraste } from './marcas.js';
 import { materialTorcida, pessoas, bandeirinhas, bandeirao, sinalizadores, corViva } from './torcida.js';
 import { dividir, fundir, congelar } from './otimizar.js';
 import { mergeGeometries } from './lib/BufferGeometryUtils.js';
@@ -33,18 +33,19 @@ export function criarArena({ scene, renderer, quadra, leve }){
   // ---------- piso: tabuas de madeira pintadas, com veios, juntas, riscos de tenis e marcas de uso ----------
   const MG = 1, MF = 1.5, MX = 51.2, MY = 76.8, TW = 1024 + MX*2, TH = 1944 + MY*2, PX = Math.min(4, Math.min(8192, renderer.capabilities.maxTextureSize)/TH), c = tela(TW*PX | 0, TH*PX | 0), g = c.getContext('2d'), acaso = (a, b) => a + Math.random()*(b - a), { normalMap: nTab, veio } = tabuas(); g.scale(PX, PX); g.translate(MX, MY);
   const linha = (a, b, f, e) => { g.fillStyle = f; g.fillRect(a, b, 6.1, e); };
+  let repintarPiso = null, cR = null, gR = null; const pintarPiso = () => {
   // assoalho de bordo envernizado: cada tabua tem seu tom, com veios compridos, nos e juntas
   const TONS = ['#c99a62', '#d2a56d', '#bd8c54', '#d8ae78', '#c4935a', '#b98650', '#cfa068', '#dab482']; g.fillStyle = TONS[0]; g.fillRect(-MX, -MY, TW, TH);
   for (let i = -8; i < 168; i++) for (let y = -MY - acaso(0, 90); y < 1944 + MY;){ const e = acaso(70, 125), x = i*6.4; linha(x, y, TONS[Math.random()*8 | 0], e); g.save(); g.beginPath(); g.rect(x, y, 6.4, e); g.clip(); for (let k = 0; k < 9; k++){ g.strokeStyle = `rgba(${Math.random() < 0.7 ? '96,56,24' : '240,208,160'},${acaso(0.08, 0.26)})`; g.lineWidth = acaso(0.15, 0.6); const a = x + acaso(0, 6.4), b = acaso(-1.6, 1.6); g.beginPath(); g.moveTo(a, y); g.bezierCurveTo(a + b, y + e*0.3, a - b, y + e*0.7, a + b*0.5, y + e); g.stroke(); } if (Math.random() < 0.035){ const nx = x + acaso(2, 4.4), ny = y + acaso(10, e - 10); for (let k = 4; k > 0; k--){ g.fillStyle = `rgba(82,44,18,${0.16 + (4 - k)*0.1})`; g.beginPath(); g.ellipse(nx, ny, k*0.42, k*0.95, 0, 0, 7); g.fill(); } } g.restore(); g.fillStyle = 'rgba(52,28,10,.6)'; g.fillRect(x, y - 0.35, 6.4, 0.6); y += e; }
-  g.fillStyle = 'rgba(236,240,245,.5)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(512, 972); g.rotate(-Math.PI/2); g.globalAlpha = 0.95; g.drawImage(logoGrande, -126, -134, 252, 252); g.restore(); for (const [y, m] of [[500, 3], [1444, 9]]){ g.save(); g.translate(512, y); g.rotate(-Math.PI/2); g.globalAlpha = 0.55; marca(g, MARCAS[m], 0, 0, 300, 62, { cor: '#4a2a12', ac: '#4a2a12' }); g.restore(); }
+  g.fillStyle = 'rgba(236,240,245,.5)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(512, 972); g.rotate(-Math.PI/2); g.globalAlpha = 0.95; g.drawImage(logoGrande, -126, -134, 252, 252); g.restore(); for (const [y, m] of [[500, LIGA.piso[0]], [1444, LIGA.piso[1]]]){ g.save(); g.translate(512, y); g.rotate(-Math.PI/2); g.globalAlpha = 0.55; marca(g, MARCAS[m], 0, 0, 300, 62, { cor: '#4a2a12', ac: '#4a2a12' }); g.restore(); }
   g.strokeStyle = g.fillStyle = '#fbfaf5'; g.lineWidth = 5.5; g.strokeRect(24, 24, 976, 1896);
   g.beginPath(); g.moveTo(24, 972); g.lineTo(1000, 972); g.stroke(); g.beginPath(); g.arc(512, 972, 140, 0, 7); g.stroke();
   for (const [y, a] of [[24, 0], [1920, Math.PI]]){ g.beginPath(); g.arc(512, y, 300, a, a + Math.PI); g.stroke(); }
   for (const y of [312, 1632, 972]){ g.beginPath(); g.arc(512, y, 6, 0, 7); g.fill(); }
   g.fillStyle = 'rgba(52,28,10,.42)'; for (let i = -8; i <= 168; i++) g.fillRect(i*6.4 - 0.2, -MY, 0.4, TH);
   g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.42; const pv = g.createPattern(veio, 'repeat'); pv.setTransform(new DOMMatrix().scale(0.1)); g.fillStyle = pv; g.fillRect(-MX, -MY, TW, TH); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  const cR = tela(TW*2 | 0, TH*2 | 0), gR = cR.getContext('2d'); gR.scale(2, 2); gR.translate(MX, MY); gR.fillStyle = 'rgb(0,66,0)'; gR.fillRect(-MX, -MY, TW, TH);
-  g.fillStyle = 'rgba(58,28,8,.42)'; g.beginPath(); g.rect(-MX, -MY, TW, TH); g.rect(24 - 2.7, 24 - 2.7, 981.4, 1901.4); g.fill('evenodd');      // fora das linhas a madeira e mais escura
+  if (!cR){ cR = tela(TW*2 | 0, TH*2 | 0); gR = cR.getContext('2d'); gR.scale(2, 2); gR.translate(MX, MY); } gR.fillStyle = 'rgb(0,66,0)'; gR.fillRect(-MX, -MY, TW, TH);
+  g.fillStyle = LIGA.foraPiso; g.beginPath(); g.rect(-MX, -MY, TW, TH); g.rect(24 - 2.7, 24 - 2.7, 981.4, 1901.4); g.fill('evenodd');      // fora das linhas a madeira e mais escura
   const manchas = (q, n, r0, r1, f) => { for (let i = 0; i < n; i++){ const x = acaso(0, 1024), y = acaso(0, 1944), r = acaso(r0, r1), gr = q.createRadialGradient(x, y, 0, x, y, r), [a, b] = f(); gr.addColorStop(0, a); gr.addColorStop(1, b); q.fillStyle = gr; q.fillRect(x - r, y - r, r*2, r*2); } };
   manchas(gR, 260, 20, 130, () => Math.random() < 0.6 ? [`rgba(0,150,0,${acaso(0.08, 0.4)})`, 'rgba(0,150,0,0)'] : [`rgba(0,40,0,${acaso(0.1, 0.4)})`, 'rgba(0,40,0,0)']);
   manchas(g, 90, 30, 150, () => [`rgba(70,38,14,${acaso(0.02, 0.09)})`, 'rgba(70,38,14,0)']);
@@ -52,25 +53,31 @@ export function criarArena({ scene, renderer, quadra, leve }){
     const x = 512 + (Math.random() + Math.random() - 1)*480, y = Math.random() < 0.5 ? acaso(30, 1914) : (Math.random() < 0.5 ? 180 : 1764) + acaso(-170, 170), a = acaso(0, 7), e = acaso(5, 34), dobra = acaso(-9, 9), f = q => { q.beginPath(); q.moveTo(x, y); q.quadraticCurveTo(x + Math.cos(a)*e/2 - Math.sin(a)*dobra, y + Math.sin(a)*e/2 + Math.cos(a)*dobra, x + Math.cos(a)*e, y + Math.sin(a)*e); q.stroke(); };
     if (i % 2){ g.lineWidth = acaso(0.5, 1.9); g.strokeStyle = `rgba(30,20,14,${acaso(0.05, 0.24)})`; f(g); } gR.lineWidth = acaso(0.6, 3); gR.strokeStyle = `rgba(0,190,0,${acaso(0.15, 0.6)})`; f(gR);
   }
-  const mAO = g.createLinearGradient(-MX, 0, 1024 + MX, 0); mAO.addColorStop(0, 'rgba(46,24,8,.45)'); mAO.addColorStop(0.03, 'rgba(46,24,8,0)'); mAO.addColorStop(0.97, 'rgba(46,24,8,0)'); mAO.addColorStop(1, 'rgba(46,24,8,.45)'); g.fillStyle = mAO; g.fillRect(-MX, -MY, TW, TH);
+  const mAO = g.createLinearGradient(-MX, 0, 1024 + MX, 0); mAO.addColorStop(0, 'rgba(46,24,8,.45)'); mAO.addColorStop(0.03, 'rgba(46,24,8,0)'); mAO.addColorStop(0.97, 'rgba(46,24,8,0)'); mAO.addColorStop(1, 'rgba(46,24,8,.45)'); g.fillStyle = mAO; g.fillRect(-MX, -MY, TW, TH); }; pintarPiso();
   nTab.repeat.set(11, 20.5); nTab.anisotropy = 16; const tR = new THREE.CanvasTexture(cR); tR.anisotropy = 8;
-  const piso = add(new THREE.PlaneGeometry(W + MG*2, L + MF*2), new THREE.MeshStandardMaterial({ map: textura(c, { anisotropy: 16 }), normalMap: nTab, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: tR, roughness: 1, envMapIntensity: leve ? 1 : 0.55 })); piso.rotation.x = -Math.PI/2; piso.receiveShadow = true;
+  const piso = add(new THREE.PlaneGeometry(W + MG*2, L + MF*2), new THREE.MeshStandardMaterial({ map: textura(c, { anisotropy: 16 }), normalMap: nTab, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: tR, roughness: 1, envMapIntensity: leve ? 1 : 0.55 })); piso.rotation.x = -Math.PI/2; piso.receiveShadow = true; repintarPiso = () => { pintarPiso(); piso.material.map.needsUpdate = tR.needsUpdate = true; };
   const met = (t, x, y) => { const k = t.clone(); k.repeat.set(x, y); k.needsUpdate = true; return k; };
   const fora = add(new THREE.PlaneGeometry(W + 16, L + 16), M(0x4a5568, { map: met(tConc.map, 9, 14), normalMap: met(tConc.normalMap, 9, 14), normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: met(tConc.roughnessMap, 9, 14), roughness: 0.8 }), 0, -0.01); fora.rotation.x = -Math.PI/2; fora.receiveShadow = true;
 
   // ---------- LED em volta da quadra e no anel da arquibancada ----------
   // uma volta do LED tem 16 paineis de 6 m: os 12 patrocinadores com a liga entre eles
   const MAXT = Math.min(16384, renderer.capabilities.maxTextureSize), M_LED = 96, LEDW = 16*904, cAds = tela(MAXT, Math.round(MAXT/LEDW*128)), gA = cAds.getContext('2d'); gA.scale(MAXT/LEDW, MAXT/LEDW);
-  for (let i = 0, k = 0; i < 16; i++){ const x = i*904; if (i % 4 === 3){ gA.fillStyle = '#071638'; gA.fillRect(x, 0, 904, 128); gA.fillStyle = '#ffd21f'; gA.fillRect(x, 0, 14, 128); gA.fillStyle = '#00a94f'; gA.fillRect(x + 890, 0, 14, 128); liga(gA, x + 200, 64, 116); gA.fillStyle = '#fff'; gA.font = fonte(46); gA.textBaseline = 'middle'; gA.textAlign = 'left'; gA.fillText('LIGA PREMIER DE FUTSAL', x + 390, 67, 480); } else { const m = MARCAS[(k++*5) % 12]; gA.fillStyle = m.fundo; gA.fillRect(x, 0, 904, 128); marca(gA, m, x + 452, 64, 780, 92); } }
+  // cada liga distribui suas marcas em duas fitas (placas da quadra e anel da arquibancada); na LPF as duas sao iguais
+  function pintarFita(q, fita){
+    const N = MARCAS.length, muitas = N > 16, S = muitas ? 24 : 16, L = LEDW/S, marcaLiga = muitas ? (fita ? [5, 17] : [11]) : [3, 7, 11, 15]; let k = fita ? 23 : 0;
+    for (let i = 0; i < S; i++){ const x = i*L; if (marcaLiga.includes(i)){ q.fillStyle = LIGA.escura; q.fillRect(x, 0, L, 128); q.fillStyle = LIGA.viva; q.fillRect(x, 0, 14, 128); q.fillStyle = LIGA.extra; q.fillRect(x + L - 14, 0, 14, 128); liga(q, x + (muitas ? 150 : 200), 64, 116); q.fillStyle = '#fff'; q.font = fonte(46); q.textBaseline = 'middle'; q.textAlign = 'left'; q.fillText(LIGA.nome.toUpperCase(), x + (muitas ? 292 : 390), 67, muitas ? 290 : 480); }
+      else { const m = MARCAS[(muitas ? k : k*5) % N]; k++; q.fillStyle = m.fundo; q.fillRect(x, 0, L, 128); marca(q, m, x + L/2, 64, L - 90, 92); } }
+  }
+  pintarFita(gA, 0); const cAnel = tela(cAds.width, cAds.height), gN = cAnel.getContext('2d'); gN.scale(MAXT/LEDW, MAXT/LEDW); pintarFita(gN, 1);
   const cGol = tela(4096, Math.round(4096/3616*128)), gG = cGol.getContext('2d'); gG.scale(4096/3616, 4096/3616);
   const pontos = (q, w) => {                                  // matriz de pontos, emendas dos modulos e alguns LEDs apagados
     q.fillStyle = 'rgba(0,0,0,.26)'; for (let y = 0; y < 128; y += 2.6) q.fillRect(0, y, w, 0.8); for (let x = 0; x < w; x += 2.6) q.fillRect(x, 0, 0.8, 128);
     q.fillStyle = 'rgba(0,0,0,.4)'; for (let x = 0; x < w; x += 113) q.fillRect(x, 0, 1, 128); q.fillStyle = 'rgba(0,0,0,.07)'; for (let x = 0; x < w; x += 113) if (Math.random() < 0.35) q.fillRect(x, 0, 113, 128);
     q.fillStyle = '#05070c'; for (let i = 0; i < w/90; i++) q.fillRect(Math.random()*w, Math.random()*128, 2.2, 2.2);
   };
-  pontos(gA, LEDW);
-  const tAds = textura(cAds, { wrapS: THREE.RepeatWrapping }), tGol = textura(cGol, { wrapS: THREE.RepeatWrapping }); tGol.repeat.x = 4;
-  const matLed = new THREE.MeshBasicMaterial({ map: tAds, side: THREE.DoubleSide, color: new THREE.Color().setScalar(1.45) }), matAnel = new THREE.MeshBasicMaterial({ map: tAds, side: THREE.DoubleSide, color: new THREE.Color().setScalar(1.25) });
+  pontos(gA, LEDW); pontos(gN, LEDW);
+  const tAds = textura(cAds, { wrapS: THREE.RepeatWrapping }), tAnel = textura(cAnel, { wrapS: THREE.RepeatWrapping }), tGol = textura(cGol, { wrapS: THREE.RepeatWrapping }); tGol.repeat.x = 4;
+  const matLed = new THREE.MeshBasicMaterial({ map: tAds, side: THREE.DoubleSide, color: new THREE.Color().setScalar(1.45) }), matAnel = new THREE.MeshBasicMaterial({ map: tAnel, side: THREE.DoubleSide, color: new THREE.Color().setScalar(1.25) });
   const caixa = M(0x2a303a, { ...tMetal, metalness: 0.75, roughness: 0.9 }), H_LED = 0.95;
   const placa = (comp, x, z, giro) => {
     const geo = new THREE.PlaneGeometry(comp, H_LED - 0.1), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i)*comp/M_LED);
@@ -257,8 +264,8 @@ export function criarArena({ scene, renderer, quadra, leve }){
   function placar(nA, nB, a, b, relogio){
     gP.fillStyle = '#060a14'; gP.fillRect(0, 0, 768, 384); gP.textAlign = 'center'; gP.textBaseline = 'middle';
     [[nA, 0, times?.[0]], [nB, 1, times?.[1]]].forEach(([n, k, t]) => { const x = k*452 + 158; gP.fillStyle = t ? t.c1 : '#1d4ed8'; gP.fillRect(k*468, 0, 300, 16); if (t) gP.drawImage(escudo(t), x - 78, 26, 156, 156); gP.fillStyle = '#fff'; gP.font = fonte(44); gP.fillText(n, x, 206, 220); gP.font = fonte(128); gP.fillText(k ? b : a, x, 296, 230); });
-    gP.drawImage(logoLPF, 314, 40, 140, 140); gP.fillStyle = '#ffd21f'; gP.font = fonte(58); gP.fillText(relogio, 384, 262, 190); gP.fillStyle = '#9fb2cc'; gP.font = fonte(24); gP.fillText('LPF', 384, 204);
-    gP.fillStyle = '#38bdf8'; gP.fillRect(20, 356, 728, 8); tP.needsUpdate = true;
+    gP.drawImage(logoLPF, 314, 40, 140, 140); gP.fillStyle = LIGA.viva; gP.font = fonte(58); gP.fillText(relogio, 384, 262, 190); gP.fillStyle = '#9fb2cc'; gP.font = fonte(24); gP.fillText(LIGA.sigla, 384, 204);
+    gP.fillStyle = LIGA.id === 'lpf' ? '#38bdf8' : LIGA.extra; gP.fillRect(20, 356, 728, 8); tP.needsUpdate = true;
   }
   const cubo = new THREE.Group(); cubo.position.set(0, 13.2, 0); arena.add(cubo);
   cubo.add(new THREE.Mesh(new THREE.BoxGeometry(6.6, 3.7, 6.6), caixa));
@@ -286,6 +293,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
       q.fillStyle = t.c1; q.fillRect(0, 70, 256, 330); q.drawImage(escudo(t), 13, 84, 230, 230); q.fillStyle = contraste(t.c2); q.font = fonte(48); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(t.short, 128, 612, 230); q.drawImage(logoLPF, 63, 440, 130, 130); estand[k].t.needsUpdate = true;
     });
   }
+  const pintarLiga = [() => { pintarFita(gA, 0); pontos(gA, LEDW); pintarFita(gN, 1); pontos(gN, LEDW); tAds.needsUpdate = tAnel.needsUpdate = true; }, () => repintarPiso()];      // em partes, para a tela de carregamento respirar
   const viva2 = v => v*v; let tFesta = 0;
   const posFogo = (lista, lados) => fogos.forEach((l, i) => { l.position.set(...lista[i]); if (times) l.color.set(corViva(times[lados[i]])).lerp(new THREE.Color(0xffc080), 0.25); });
   function vibrar(v){ viva = v; if (v) posFogo([[-14.5, 5, 7], [-14.5, 5, -7], [5, 5, 23], [5, 5, -23]], [0, 1, 0, 1]); }
@@ -302,8 +310,8 @@ export function criarArena({ scene, renderer, quadra, leve }){
     uViva.value += (viva - uViva.value)*Math.min(1, dt*1.4); const v = uViva.value; if (viva > 0 && !f) uLado.value = -1; fumo?.ver(v > 0.02);
     for (const b of bandeiroes){ b.eixo.visible = v > 0.02; b.m.scale.y = 0.05 + v*0.95; b.m.position.set(0, Math.sin(b.inc)*3.3*v, -Math.cos(b.inc)*3.3*v); }
     fogos.forEach((l, i) => { l.intensity = viva2(v)*(26 + 10*Math.sin(uT.value*(13 + i*3)) + 7*Math.sin(uT.value*29 + i)); l.visible = l.intensity > 0.01; });      // luz apagada nao entra na conta de cada pixel
-    uFesta.value += ((f ? 1 : viva*0.62) - uFesta.value)*Math.min(1, dt*(f ? 8 : 2)); matLed.map = matAnel.map = f ? tGol : tAds;
-    tAds.offset.x = (tAds.offset.x + dt*0.0065) % 1; tGol.offset.x = (tGol.offset.x + dt*0.3) % 1;
+    uFesta.value += ((f ? 1 : viva*0.62) - uFesta.value)*Math.min(1, dt*(f ? 8 : 2)); matLed.map = f ? tGol : tAds; matAnel.map = f ? tGol : tAnel;
+    tAnel.offset.x = tAds.offset.x = (tAds.offset.x + dt*0.0065) % 1; tGol.offset.x = (tGol.offset.x + dt*0.3) % 1;
     if (confete.visible && (uQ.value += dt) > 5) confete.visible = false;
   }
   placar('CASA', 'VISIT.', 0, 0, '3:00');
@@ -311,5 +319,5 @@ export function criarArena({ scene, renderer, quadra, leve }){
   // pecas paradas viram poucas malhas; o portao se move e o tunel e as placas proximas somem conforme a camera
   { const troca = (l, nova) => l.splice(0, l.length, ...nova); for (const o of portao) o.userData.solto = true; piso.userData.solto = true;
     troca(pecasTunel, fundir(pecasTunel, arena)); troca(placasPerto, fundir(placasPerto, arena)); const donos = new Set([...pecasTunel, ...placasPerto]); fundir(arena.children.filter(o => !donos.has(o)), arena); congelar(arena, portao); }
-  return { piso, fogos, grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
+  return { piso, fogos, pintarLiga, luzes: [key, recorte], grupo: arena, vibrar, fogoFora, moverLuz, tunel, povoar, aberto, get energia(){ return uFesta.value; }, setTimes, placar, festa, atualizar, fas: fas.length };
 }

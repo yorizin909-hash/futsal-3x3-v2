@@ -15,8 +15,8 @@ export function criarCenas({ exterior, visual, arbitro, THREE, camera, state, pl
     foco.lerp(V(THREE.MathUtils.lerp(bs.pos.x, eu.pos.x, 0.3) + v.x*0.12, 0, THREE.MathUtils.lerp(bs.pos.z, eu.pos.z, 0.25) + THREE.MathUtils.clamp(v.z*0.22, -3, 3)), k);
     let p, a, f;
     if (modo === 0){ const z = THREE.MathUtils.clamp(foco.z, -9.5, 9.5); p = V(27.2, 12.7, z*0.94); a = V(0, 0.15, z); f = 26.5; }   // lateral, longe e com zoom: a quadra inteira na altura, so desliza com a bola
-    else if (modo === 1){ p = V(eu.pos.x*0.86, 3.5, Math.min(28.5, eu.pos.z + 7.4)); a = V(THREE.MathUtils.lerp(eu.pos.x, foco.x, 0.45), 0.9, THREE.MathUtils.lerp(eu.pos.z - 5.5, foco.z - 1, 0.4)); f = 52; }
-    else { p = V(foco.x*0.4, 10.4, Math.min(29.5, foco.z*0.9 + 17.2)); a = V(foco.x*0.45, 0, foco.z*0.9 - 1.2); f = 46; }
+    else if (modo === 1){ const s = eu.team ? -1 : 1; p = V(eu.pos.x*0.86, 3.5, s*Math.min(28.5, s*eu.pos.z + 7.4)); a = V(THREE.MathUtils.lerp(eu.pos.x, foco.x, 0.45), 0.9, THREE.MathUtils.lerp(eu.pos.z - 5.5*s, foco.z - s, 0.4)); f = 52; }
+    else { const s = eu.team ? -1 : 1; p = V(foco.x*0.4, 10.4, s*Math.min(29.5, s*foco.z*0.9 + 17.2)); a = V(foco.x*0.45, 0, foco.z*0.9 - 1.2*s); f = 46; }
     if (tGol > 0 && autor){ p = V(THREE.MathUtils.clamp(autor.pos.x + Math.sin(autor.dir)*4.6 + 0.8, -9.4, 9.4), 1.5, THREE.MathUtils.clamp(autor.pos.z + Math.cos(autor.dir)*4.6, -18, 18)); a = V(autor.pos.x, 1.35, autor.pos.z); f = 38; }
     if (fixo && !seco){ if (!fixo.macio) return [fixo.p, fixo.a, fixo.f]; const q = 1 - Math.exp(-dt*fixo.macio*(pos.distanceTo(fixo.p) > 9 ? 40 : 1)); return [pos.clone().lerp(fixo.p, q), alvo.clone().lerp(fixo.a, Math.min(1, q*1.4)), camera.fov + (fixo.f - camera.fov)*q]; }
     const q = seco ? 1 : 1 - Math.exp(-dt*(modo === 1 ? 5.5 : 3.6)); return [pos.clone().lerp(p, q), alvo.clone().lerp(a, q), camera.fov + (f - camera.fov)*q];
@@ -72,10 +72,11 @@ export function criarCenas({ exterior, visual, arbitro, THREE, camera, state, pl
   function encerrar(){ CENAS.forEach(c => c.fim?.()); i = -1; arena.vibrar(0); reposicionar(); foco.set(0, 0, 0); olhar(...camJogoSeco()); aoComecar(); }
 
   return {
+    cancelar(){ CENAS.forEach(c => c.fim?.()); i = -1; fixo = null; tGol = 0; arena.vibrar(0); arena.aberto(0); },
     get ativa(){ return i >= 0; }, get cena(){ return i; }, cenas: CENAS, ir: (n, q) => { if (i !== n) entrar(n); t = q; },
     abrir(){ i = -1; tGol = 0; entrar(0); }, pular(){ if (i > 0 || t > 0.4) encerrar(); }, nome: () => MODOS[modo], definir(m){ modo = m; },
     trocar(){ modo = (modo + 1) % MODOS.length; try { localStorage.setItem('camera', modo); } catch {} },
-    direcao: (x, z) => modo === 0 ? [z, -x] : [x, z],          // na camera de TV, "direita" e o lado do ataque
+    direcao: (x, z) => modo === 0 ? [z, -x] : players[state.myId]?.team ? [-x, -z] : [x, z],          // na camera de TV, "direita" e o lado do ataque
     foco(f){ const saiu = fixo && !f; fixo = f; if (saiu){ foco.set(bs.pos.x*0.7, 0, bs.pos.z*0.8); olhar(...camJogo(0, true)); } },
     gol(q){ autor = q; tGol = q ? 2.3 : 0; if (q){ q.dir = Math.atan2(-q.pos.x || 1, -q.pos.z || 1); q.obj.rotation.y = q.dir; } }, get noGol(){ return tGol > 0; },
     atualizar(dt){
