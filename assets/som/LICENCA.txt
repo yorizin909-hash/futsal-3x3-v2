@@ -1,0 +1,16 @@
+SONS DA TORCIDA
+
+burburinho, animada, canto1 a canto6, bateria, gol, quase, vaia, ole e aplauso (.mp3)
+foram montados a partir de gravacoes destes programas livres, com cortes, mistura,
+eco e vozes sinteticas acrescentados em 2026 para o Street Futsal:
+
+- Eat The Whistle, (C) 1997-2011 Gabriele Greco - http://www.ggsoft.org/etw/
+- Tux Football, (C) 2003, 2007 Jason Wood, (C) 2010 Christoph Brill - http://tuxfootball.sourceforge.net/
+- LMMS (raving_crowd01), (C) Tobias Doerffel e colaboradores - https://lmms.io/
+
+Licenca desses arquivos: GNU General Public License, versao 2 ou posterior.
+O texto completo esta em GPL-2.txt. As gravacoes originais e os scripts usados
+para montar os sons estao na pasta ferramentas/som do repositorio do jogo.
+
+Os demais efeitos (.wav) foram sintetizados para o Street Futsal e nao usam
+gravacoes de terceiros.
