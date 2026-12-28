@@ -7,7 +7,7 @@ const { WebSocketServer } = require('ws');
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], };
 const JS = 'text/javascript; charset=utf-8';
-for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['ligabr.js', JS], ['controles.js', JS], ['interface.js', JS], ['rede.js', JS], ['som.js', JS], ['interface.css', 'text/css; charset=utf-8'], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
+for (const [f, tipo] of [['animacoes.js', JS], ['arena.js', JS], ['cenas.js', JS], ['marcas.js', JS], ['torcida.js', JS], ['exterior.js', JS], ['arbitro.js', JS], ['dribles.js', JS], ['passos.js', JS], ['equipe.js', JS], ['otimizar.js', JS], ['ligabr.js', JS], ['controles.js', JS], ['interface.js', JS], ['rede.js', JS], ['som.js', JS], ['personagem.js', JS], ['interface.css', 'text/css; charset=utf-8'], ['bolalpf.js', JS], ['comemoracoes.js', JS], ['pessoas3d.js', JS], ['texturas.js', JS], ['realismo.js', JS], ...['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass', 'ShaderPass', 'MaskPass', 'Pass'].map(n => ['lib/postprocessing/' + n + '.js', JS]), ...['CopyShader', 'LuminosityHighPassShader', 'OutputShader'].map(n => ['lib/shaders/' + n + '.js', JS]), ['lib/three.module.js', JS], ['lib/GLTFLoader.js', JS], ['lib/BufferGeometryUtils.js', JS], ['lib/SkeletonUtils.js', JS],
   ['assets/jogador.glb', 'model/gltf-binary'], ['assets/rosto.webp', 'image/webp'], ['assets/rosto_relevo.webp', 'image/webp'], ['assets/fonte.woff2', 'font/woff2'], ['assets/lpf.webp', 'image/webp'], ['assets/lbf.webp', 'image/webp'], ['assets/lbf_g.webp', 'image/webp'], ['assets/street.webp', 'image/webp'], ['assets/icone.png', 'image/png'], ['assets/lpf_g.webp', 'image/webp'], ['assets/bola.glb', 'model/gltf-binary'], ['assets/torcedor.glb', 'model/gltf-binary'], ['assets/corpo.webp', 'image/webp'], ['assets/cabelo.webp', 'image/webp'], ['assets/relevo.webp', 'image/webp']]) FILES['/' + f] = [f, tipo];
 for (const n of ['burburinho', 'animada', 'canto1', 'canto2', 'canto3', 'canto4', 'canto5', 'canto6', 'bateria', 'gol', 'quase', 'vaia', 'ole', 'aplauso']) FILES[`/assets/som/${n}.mp3`] = [`assets/som/${n}.mp3`, 'audio/mpeg'];
 for (const n of ['chute', 'passe', 'toque', 'quique', 'trave', 'rede', 'luva', 'carrinho', 'tenis1', 'tenis2', 'tenis3', 'apito', 'apitoFim']) FILES[`/assets/som/${n}.wav`] = [`assets/som/${n}.wav`, 'audio/wav'];
@@ -35,7 +35,8 @@ const limpo = (t, n) => String(t ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').
 const novoCodigo = () => { let c; do c = Array.from({ length: 5 }, () => LETRAS[crypto.randomInt(LETRAS.length)]).join(''); while (salas.has(c)); return c; };
 const igual = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 const manda = (ws, o) => { if (ws.readyState === 1) ws.send(typeof o === 'string' ? o : JSON.stringify(o)); };
-const lista = s => [...s.gente].map(([ws, g]) => ({ vaga: g.vaga, nome: g.nome, dono: ws === s.dono }));
+const aparencia = a => a && typeof a === 'object' && JSON.stringify(a).length < 1500 ? a : null;      // cada navegador confere os valores antes de usar
+const lista = s => [...s.gente].map(([ws, g]) => ({ vaga: g.vaga, nome: g.nome, ap: g.ap, dono: ws === s.dono }));
 const avisa = s => { for (const [ws, g] of s.gente) manda(ws, { t: 'sala', codigo: s.codigo, nome: s.nome, liga: s.liga, a: s.a, b: s.b, publica: s.publica, senha: !!s.senha, jogando: s.jogando, eu: g.vaga, dono: ws === s.dono, gente: lista(s) }); };
 const abertas = () => [...salas.values()].filter(s => s.publica && !s.jogando && s.gente.size < VAGAS.length).slice(0, 50).map(s => ({ codigo: s.codigo, nome: s.nome, liga: s.liga, gente: s.gente.size, max: VAGAS.length, senha: !!s.senha }));
 
@@ -55,7 +56,7 @@ function sair(ws){
 const ACOES = {
   criar(ws, m){
     if (ws.sala) return; if (salas.size >= MAX_SALAS) return manda(ws, { t: 'erro', msg: 'O servidor está cheio. Tente daqui a pouco.' });
-    const nome = limpo(m.eu, 12) || 'Jogador', s = { codigo: novoCodigo(), nome: limpo(m.nome, 24) || 'Sala de ' + nome, liga: LIGAS.includes(m.liga) ? m.liga : 'lpf', a: limpo(m.a, 12), b: limpo(m.b, 12), publica: !!m.publica, senha: limpo(m.senha, 20), dono: ws, gente: new Map([[ws, { vaga: VAGAS[0], nome }]]), jogando: false };
+    const nome = limpo(m.eu, 12) || 'Jogador', s = { codigo: novoCodigo(), nome: limpo(m.nome, 24) || 'Sala de ' + nome, liga: LIGAS.includes(m.liga) ? m.liga : 'lpf', a: limpo(m.a, 12), b: limpo(m.b, 12), publica: !!m.publica, senha: limpo(m.senha, 20), dono: ws, gente: new Map([[ws, { vaga: VAGAS[0], nome, ap: aparencia(m.ap) }]]), jogando: false };
     salas.set(s.codigo, s); ws.sala = s; avisa(s);
   },
   entrar(ws, m){
@@ -63,7 +64,7 @@ const ACOES = {
     if (!s){ ws.erros = (ws.erros || 0) + 1; return manda(ws, { t: 'erro', msg: 'Não achei essa sala. Confira o código.' }); }
     if (s.senha && !igual(s.senha, limpo(m.senha, 20))){ ws.erros = (ws.erros || 0) + 1; return manda(ws, { t: 'erro', msg: m.senha ? 'Senha errada.' : 'Essa sala pede senha.', senha: true }); }
     if (s.jogando) return manda(ws, { t: 'erro', msg: 'A partida dessa sala já começou.' }); const usadas = lista(s).map(g => g.vaga), vaga = VAGAS.find(v => !usadas.includes(v)); if (vaga === undefined) return manda(ws, { t: 'erro', msg: 'A sala está cheia.' });
-    let nome = limpo(m.eu, 12) || 'Jogador'; s.gente.set(ws, { vaga, nome }); ws.sala = s; avisa(s);
+    let nome = limpo(m.eu, 12) || 'Jogador'; s.gente.set(ws, { vaga, nome, ap: aparencia(m.ap) }); ws.sala = s; avisa(s);
   },
   times(ws, m){ const s = ws.sala; if (!s || s.dono !== ws || s.jogando) return; s.a = limpo(m.a, 12); s.b = limpo(m.b, 12); avisa(s); },
   comecar(ws){ const s = ws.sala; if (!s || s.dono !== ws || s.jogando) return; s.jogando = true; for (const [o, g] of s.gente) manda(o, { t: 'comecar', liga: s.liga, a: s.a, b: s.b, eu: g.vaga, dono: o === ws, gente: lista(s) }); },

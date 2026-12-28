@@ -32,8 +32,8 @@ export function criarComemoracoes({ THREE, state, players, bs, arena, cenas, HX,
   function iniciar({ autor, lado, nivel, final = false }){
     const time = players.filter(p => p.team === lado && !(p.fora > 0)), A = autor && autor.team === lado && !(autor.fora > 0) ? autor : time.find(p => p.idx === 1) || time[0], sg = lado === 0 ? 1 : -1; for (const p of players){ p.anim.limpar(); p.gesto = null; p.vel.set(0, 0, 0); p.stun = p.lockT = p.slideT = 0; }
     bs.owner = null; F = { t: 0, A, lado, nivel, final, papel: new Map(), dur: [2.3, 4.2, 6.2, 9.8][nivel] }; arena.festa(lado, final ? 9 : F.dur); if (nivel === 3) arena.vibrar(1);
-    const solo = sorteia(nivel === 0 ? ['soco', 'ceu'] : nivel === 1 ? ['aviao', 'coracao', 'escudo', 'arqueiro', 'danca', 'bebe', 'silencio', 'ceu', 'soco'] : ['joelhos', 'mortal', 'aviao', 'danca', 'joelhos']), d = Math.atan2(-A.pos.x || 1, 0), dir = A.pos.x > -2 ? -PI/2 - 0.5*sg*Math.sign(1) : PI/2;
-    F.papel.set(A, { solo: nivel === 3 ? null : solo, t0: 0.35, dir: Math.atan2((A.pos.x > 0 ? -1 : 1)*1, sg*0.55), alvo: nivel === 3 ? V(-HX - 0.35, 0, sg*4.2) : null }); F.solo = nivel === 3 ? 'torcida' : solo; let i = 0;
+    const solo = sorteia(nivel === 0 ? ['soco', 'ceu'] : nivel === 1 ? ['aviao', 'coracao', 'escudo', 'arqueiro', 'danca', 'bebe', 'silencio', 'ceu', 'soco'] : ['joelhos', 'mortal', 'aviao', 'danca', 'joelhos']), preferida = A.comemora && SOLO[A.comemora] ? A.comemora : null, d = Math.atan2(-A.pos.x || 1, 0), dir = A.pos.x > -2 ? -PI/2 - 0.5*sg*Math.sign(1) : PI/2;
+    F.papel.set(A, { solo: nivel === 3 ? null : preferida || solo, t0: 0.35, dir: Math.atan2((A.pos.x > 0 ? -1 : 1)*1, sg*0.55), alvo: nivel === 3 ? V(-HX - 0.35, 0, sg*4.2) : null }); F.solo = nivel === 3 ? 'torcida' : preferida || solo; let i = 0;
     for (const p of time) if (p !== A) F.papel.set(p, { junto: true, k: i++, goleiro: p.idx === 0, solo2: sorteia(['danca', 'soco', 'escudo', 'ceu']) });
     let j = Math.random()*4 | 0; for (const p of players) if (p.team !== lado && !(p.fora > 0)) F.papel.set(p, { triste: (j++ + (p.idx === 0 ? 2 : 0)) % 4 }); return F;
   }

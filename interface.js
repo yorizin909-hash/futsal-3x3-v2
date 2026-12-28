@@ -1,4 +1,5 @@
 // Telas do jogo: carregamento, menu, times, salas online, configuracoes, entrada na partida, placares e fim de jogo.
+import { meuPersonagem } from './personagem.js';
 import { CATEGORIAS } from './som.js';
 import { ACOES, nomeTecla, teclaDe, definir, restaurar } from './controles.js';
 const $ = id => document.getElementById(id), cria = (tag, texto, classe) => { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (classe) e.className = classe; return e; };
@@ -11,7 +12,7 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
 
   // ---------- menu e escolha dos times ----------
   const pick = { liga: 'lpf', a: null, b: null, vez: 0, sala: false };
-  function menu(){ for (const e of document.querySelectorAll('.tela.on')) if (e.id !== 'abertura') e.classList.remove('on'); mostra('menu', true); verOnline(); }
+  function menu(){ for (const e of document.querySelectorAll('.tela.on')) if (e.id !== 'abertura') e.classList.remove('on'); $('persNome').textContent = [nome(), meuPersonagem() && 'camisa ' + meuPersonagem().numero].filter(Boolean).join(', ') || 'Personalizar'; mostra('menu', true); verOnline(); }
   function escolher(liga, sala = false){ if (pick.liga !== liga || !pick.a){ [pick.a, pick.b] = LIGAS[liga].inicial; } pick.liga = liga; pick.sala = sala; pick.vez = 0; const L = LIGAS[liga], m = $('teamMenu'); m.classList.remove('lpf', 'lbf'); m.classList.add(liga); m.querySelector('header img').src = 'assets/' + liga + '.webp'; $('ligaNome').textContent = L.nome; $('startSolo').textContent = sala ? 'Confirmar times' : 'Jogar'; mostra('menu', false); mostra('salaTela', false); mostra('teamMenu', true); m.scrollTop = 0; grade(); }
   function grade(){
     const L = LIGAS[pick.liga]; ['a', 'b'].forEach((k, i) => { const t = time(pick.liga, pick[k]), b = $('duelo' + k.toUpperCase()), d = cria('div'); d.append(cria('small', i ? 'Adversário' : 'Seu time'), cria('b', t.name), cria('small', t.country)); b.replaceChildren(brasao(t), d); b.style.setProperty('--c1', t.c1); b.classList.toggle('vez', pick.vez === i); b.setAttribute('aria-pressed', pick.vez === i); });
@@ -28,9 +29,9 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
   $('criarSala').onclick = () => { $('salaNome').value = nome() ? 'Sala de ' + nome() : ''; $('salaErro').textContent = ''; mostra('criarTela', true); $('salaNome').focus(); };
   const pedeSenha = () => { $('salaSenha').hidden = !document.querySelector('[name=comSenha][value=sim]').checked; }; document.querySelectorAll('[name=comSenha]').forEach(r => r.onchange = pedeSenha); pedeSenha();
   const val = n => document.querySelector(`[name=${n}]:checked`).value;
-  $('formCriar').onsubmit = e => { e.preventDefault(); const senha = val('comSenha') === 'sim' ? $('salaSenha').value.trim() : ''; if (val('comSenha') === 'sim' && !senha){ $('salaErro').textContent = 'Escreva a senha da sala.'; $('salaSenha').focus(); return; } const liga = val('ligaSala'), [a, b] = LIGAS[liga].inicial; pick.a = a; pick.b = b; pick.liga = liga; rede.abrir({ t: 'criar', nome: $('salaNome').value, eu: nome(), liga, a, b, publica: val('visivel') === 'publica', senha }); };
+  $('formCriar').onsubmit = e => { e.preventDefault(); const senha = val('comSenha') === 'sim' ? $('salaSenha').value.trim() : ''; if (val('comSenha') === 'sim' && !senha){ $('salaErro').textContent = 'Escreva a senha da sala.'; $('salaSenha').focus(); return; } const liga = val('ligaSala'), [a, b] = LIGAS[liga].inicial; pick.a = a; pick.b = b; pick.liga = liga; rede.abrir({ t: 'criar', nome: $('salaNome').value, eu: nome(), liga, a, b, publica: val('visivel') === 'publica', senha, ap: meuPersonagem() }); };
   $('entrar').onsubmit = e => { e.preventDefault(); entrar($('sala').value, $('senha').value); };
-  function entrar(codigo, senha){ if (!codigo.trim()){ aviso('Digite o código da sala.', true); $('sala').focus(); return; } aviso('Entrando...'); rede.abrir({ t: 'entrar', codigo, senha, eu: nome() }); }
+  function entrar(codigo, senha){ if (!codigo.trim()){ aviso('Digite o código da sala.', true); $('sala').focus(); return; } aviso('Entrando...'); rede.abrir({ t: 'entrar', codigo, senha, eu: nome(), ap: meuPersonagem() }); }
   $('verSalas').onclick = () => { mostra('salasTela', true); listar(); }; $('atualizaSalas').onclick = listar;
   async function listar(){ const ul = $('listaSalas'); ul.replaceChildren(cria('li', 'Procurando salas...', 'vazio')); const s = await rede.salas(); if (!s?.length){ ul.replaceChildren(cria('li', s ? 'Nenhuma sala pública aberta agora. Que tal criar a primeira?' : 'Não consegui falar com o servidor.', 'vazio')); return; }
     ul.replaceChildren(...s.map(x => { const li = cria('li'), i = cria('img'), d = cria('div'), b = cria('button', 'Entrar', 'bt'); i.src = 'assets/' + x.liga + '.webp'; i.alt = ''; d.append(cria('b', x.nome), cria('small', `${LIGAS[x.liga].sigla}, ${x.gente} de ${x.max} jogadores${x.senha ? ', com senha' : ''}`)); b.onclick = () => { mostra('salasTela', false); $('sala').value = x.codigo; if (x.senha){ aviso('Essa sala tem senha. Digite e clique em Entrar.'); $('senha').value = ''; $('senha').focus(); } else entrar(x.codigo, ''); }; li.append(i, d, b); return li; })); }

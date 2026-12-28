@@ -56,21 +56,22 @@ function decalqueCalcao({ time, numero, goleiro, semMarcas }){              // n
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), base = goleiro ? '#1f2937' : time.c2, tinta = contraste(base), x = v => (v + 0.3)/0.6*1024, y = v => 1024 - (v - 0.45)/0.6*1024;
   if (semMarcas) return new THREE.CanvasTexture(c); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = tinta; g.font = fonte(120); g.fillText(numero, x(0.115), y(0.7)); g.drawImage(escudo(time), x(0.115) - 42, y(0.79) - 42, 84, 84); marca(g, MARCAS[time.calcao], x(-0.115), y(0.69), 210, 60, { cor: tinta, ac: tinta }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, goleiro, alterna, tenis = '#ff5a1f', semMarcas, quem }){
+export function criarModelo({ camisa, calcao, meia, pele, numero, time, nome, goleiro, alterna, tenis = '#ff5a1f', semMarcas, quem, reuso }){      // reuso: guarda camisa e rosto entre uma montagem e outra (editor)
   const arte = { time, numero, nome, goleiro: goleiro ? camisa : null, alterna, semMarcas };
   const m = clone(base); m.scale.setScalar(ESCALA*(quem?.altura ?? 1));
   texMalha ||= malha(); texPoros ||= poros(); const fino = (mat, ...a) => texRelevo ? comDetalhe(mat, ...a) : mat;
   // tecido: trama fina, brilho aveludado na borda e dobras do relevo original
   const pano = (cor, map, escala = 46) => { const c = new THREE.Color(cor); return fino(new THREE.MeshPhysicalMaterial({ map: map || texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(1.35, 1.35), color: c.clone().multiplyScalar(1.22), roughness: 0.78, sheen: 0.35, sheenRoughness: 0.5, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.4) }), texMalha, escala, 0.42, 0.25); };
-  const gente = pessoaNoModelo(m, quem, { fino, texCorpo, texRelevo, texPoros, luva: goleiro && !semMarcas ? tenis : null });
-  const mats = { Shirt: gente.mangas(pano('#ffffff', texturaCamisa(arte)), camisa), Shorts: calcaoCom(pano(calcao), decalqueCalcao(arte), goleiro ? camisa : time.c1), Socks: meiaCom(pano(meia, null, 70), goleiro ? '#ffffff' : time.c2),
+  const gente = pessoaNoModelo(m, quem, { fino, texCorpo, texRelevo, texPoros, luva: goleiro && !semMarcas ? tenis : null, reuso });
+  let tCamisa; if (reuso){ const k = [time.id, time.c1, time.c2, numero, nome].join(); if (reuso.chaveC !== k){ reuso.camisa?.dispose(); reuso.camisa = texturaCamisa(arte); reuso.chaveC = k; } tCamisa = reuso.camisa; } else tCamisa = texturaCamisa(arte);
+  const mats = { Shirt: gente.mangas(pano('#ffffff', tCamisa), camisa), Shorts: calcaoCom(pano(calcao), decalqueCalcao(arte), goleiro ? camisa : time.c1), Socks: meiaCom(pano(meia, null, 70), goleiro ? '#ffffff' : time.c2),
     Body: gente.body,
     Shoes: tenisFutsal(fino(new THREE.MeshPhysicalMaterial({ map: texCorpo, normalMap: texRelevo, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.35 }), texPoros, 60, 0.25, 0.4), tenis),
     Hair: gente.mHair(texCabelo) }; mats.Eyelashes = mats.Hair;
   let esqueleto = null;                                       // todas as pecas do corpo usam o mesmo esqueleto: uma atualizacao em vez de nove
   m.traverse(o => { if (!o.isMesh) return; if (o.isSkinnedMesh){ o.skeleton = esqueleto ||= o.skeleton; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.6); } o.frustumCulled = true; o.castShadow = !/Eyelash|Pelo/.test(o.name) || (o.name === 'Pelo' && !o.isSkinnedMesh); o.receiveShadow = !!texRelevo; o.layers.enable(1); if (o.name !== 'Pelo') o.material = mats[o.name] || mats.Body; });
   const sombra = sombraUnica(m, ['Body', 'Shirt', 'Shorts', 'Socks', 'Shoes']);
-  m.userData.descartar = () => { if (sombra){ sombra.geometry.dispose(); sombra.material.dispose(); } mats.Shirt.map.dispose(); gente.descartar(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
+  m.userData.descartar = () => { if (sombra){ sombra.geometry.dispose(); sombra.material.dispose(); } if (!reuso) mats.Shirt.map.dispose(); gente.descartar(); for (const k in mats) mats[k].dispose(); m.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); };
   return m;
 }
 
