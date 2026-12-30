@@ -3,7 +3,11 @@ import * as THREE from 'three';
 
 function sorteio(semente){ let s = semente*2654435761 >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s/4294967296; }; }
 // ruido em varias escalas que se repete sem emenda; ax/ay esticam (fibras, escovado)
+const guardados = new Map();                                  // o mesmo ruido e pedido por varios cenarios; ninguem escreve nele depois de pronto
 export function ruido(n, cel, oitavas = 5, semente = 1, ax = 1, ay = 1){
+  const k = [n, cel, oitavas, semente, ax, ay].join(); if (guardados.has(k)) return guardados.get(k); const r = gerar(n, cel, oitavas, semente, ax, ay); if (n <= 512) guardados.set(k, r); return r;
+}
+function gerar(n, cel, oitavas, semente, ax, ay){
   const out = new Float32Array(n*n); let amp = 1, soma = 0;
   for (let o = 0; o < oitavas; o++){
     const cx = Math.min(n, Math.max(1, Math.round(cel*ax)) << o), cy = Math.min(n, Math.max(1, Math.round(cel*ay)) << o), r = sorteio(semente + o*17), g = new Float32Array(cx*cy); for (let i = 0; i < g.length; i++) g[i] = r();

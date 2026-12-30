@@ -25,5 +25,5 @@ export function criarEquipe({ THREE, players, bs, HX, HZ, eu, arb }){
   }
   // com a bola: vale a pena tocar?
   function passeBom(p){ const gol = p.team === 0 ? -HZ : HZ; let m = null; for (const q of players){ if (q === p || q.team !== p.team || q.idx === 0 || !jogam(q)) continue; const d = d2(p.pos, q.pos); if (d < 3 || d > 16) continue; const linha = livreLinha(p.pos, q.pos, p.team), av = (Math.abs(p.pos.z - gol) - Math.abs(q.pos.z - gol)); let marc = 9; for (const o of players) if (o.team !== p.team && o.idx !== 0) marc = Math.min(marc, d2(o.pos, q.pos)); const n = Math.min(2, linha) + av*0.16 + Math.min(3, marc)*0.45; if (linha > 0.95 && (!m || n > m.n)) m = { q, n }; } return m; }
-  return { pensar, passeBom, apoio, limpar(){ plano.clear(); } };
+  return { pensar, passeBom, apoio, linha: (a, b) => livreLinha(a.pos, b.pos, a.team), limpar(){ plano.clear(); } };
 }

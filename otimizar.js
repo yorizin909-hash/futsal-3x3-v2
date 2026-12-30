@@ -35,11 +35,11 @@ export function fundir(lista, pai){
   return fica;
 }
 // Sombra do corpo: as cinco pecas viram uma malha so, visivel apenas para as luzes (camada 3).
-export const SO_SOMBRA = 3;
+export const SO_SOMBRA = 3; let profundidade = null;      // material de sombra so dos corpos: nao fica alternando com o das pecas paradas
 export function sombraUnica(modelo, nomes){
   const p = []; modelo.traverse(o => { if (o.isSkinnedMesh && nomes.includes(o.name) && o.castShadow) p.push(o); }); if (p.length < 2) return null;
   const g = mergeGeometries(p.map(o => { const n = new THREE.BufferGeometry(); n.setIndex(o.geometry.index); for (const a of ['position', 'skinIndex', 'skinWeight']) { const t = o.geometry.attributes[a]; n.setAttribute(a, t.isInterleavedBufferAttribute ? deinterleaveAttribute(t) : t); } return n; })); if (!g) return null;
-  const m = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial()); m.name = 'Sombra'; m.bind(p[0].skeleton, p[0].bindMatrix); m.boundingSphere = p[0].boundingSphere; m.castShadow = true; m.layers.set(SO_SOMBRA); p[0].parent.add(m); for (const o of p) o.castShadow = false; return m;
+  const m = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial()); m.name = 'Sombra'; m.bind(p[0].skeleton, p[0].bindMatrix); m.boundingSphere = p[0].boundingSphere; m.castShadow = true; m.customDepthMaterial = profundidade ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.layers.set(SO_SOMBRA); p[0].parent.add(m); for (const o of p) o.castShadow = false; return m;
 }
 export function sombrasPorCamada(renderer){ const S = renderer.shadowMap, r = S.render; S.render = (luzes, cena, camera) => { camera.layers.enable(SO_SOMBRA); r.call(S, luzes, cena, camera); camera.layers.disable(SO_SOMBRA); }; }
 export function congelar(raiz, menos = []){ raiz.traverse(o => { if (menos.includes(o)) return; o.updateMatrix(); o.matrixAutoUpdate = false; o.matrixWorldNeedsUpdate = true; }); }

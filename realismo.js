@@ -86,12 +86,14 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
       outgoingLight += min(refl, vec3(6.0))*fr*(1.0 - roughnessFactor*0.8)*uF;
       #include <opaque_fragment>`);
   }; mat.customProgramCacheKey = () => 'espelho' + chave; mat.needsUpdate = true; return mat; };
-  comReflexo(piso.material);
+  comReflexo(piso.material); const mudas = [];
   function refletirPiso(){
     camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; dir.set(-e[8], e[9], -e[10]); cima.set(e[4], -e[5], e[6]).negate();
     espelho.position.set(e[12], -e[13], e[14]); espelho.up.copy(cima); espelho.lookAt(dir.add(espelho.position)); espelho.projectionMatrix.copy(camera.projectionMatrix); espelho.projectionMatrixInverse.copy(camera.projectionMatrixInverse); espelho.updateMatrixWorld(); espelho.layers.set(REFLETE);
     uM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(espelho.projectionMatrix).multiply(espelho.matrixWorldInverse);
-    const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, espelho); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto;
+    // as luzes que nao entram no reflexo ficam apagadas, nao ausentes: com o mesmo conjunto de luzes o motor nao refaz a conta de cada material duas vezes por quadro
+    for (const l of mudas){ l.userData.forca = l.intensity; l.intensity = 0; l.layers.enable(REFLETE); }
+    const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, espelho); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; for (const l of mudas) l.intensity = l.userData.forca;
   }
 
   // a cena e a unica que precisa de suavizacao de bordas; os efeitos de tela cheia usam alvos simples
@@ -112,7 +114,7 @@ export function criarRealismo({ renderer, scene, camera, piso, energia = () => 0
   function compor(){ cena.render(renderer, null, rtCena); const nevoa = N.nevoa && !limpo, base = nevoa ? rtA : rtCena; if (nevoa) atm.render(renderer, rtA, rtCena); if (N.brilho) brilho.render(renderer, null, base, 0, false); saida.render(renderer, rtB, base); lente.render(renderer, null, rtB); }
   function tamanho(){ const w = innerWidth, h = innerHeight, r = renderer.getPixelRatio(); const W = w*r | 0, H = h*r | 0; for (const t of [rtCena, rtA, rtB]) t.setSize(W, H); atm.setSize(W, H); brilho.setSize(W, H); rt.setSize(Math.max(8, w*r/2 | 0), Math.max(8, h*r/2 | 0)); lente.uniforms.uP.value.set(1/(w*r), 1/(h*r)); }
   tamanho();
-  return { qualidade, semNevoa(v){ limpo = v; }, get nivel(){ return nivel; }, medirAmbiente, usarAmbiente, comReflexo, favela(v){ atm.u.uFav.value = v ? 1 : 0; }, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (N.reflexo) refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
+  return { mudas, qualidade, semNevoa(v){ limpo = v; }, get nivel(){ return nivel; }, medirAmbiente, usarAmbiente, comReflexo, favela(v){ atm.u.uFav.value = v ? 1 : 0; }, fora(v){ atm.u.uFora.value = v ? 1 : 0; usarAmbiente(v ? 'fora' : 'dentro'); }, tamanho, desenhar(){ const e = energia(); atm.u.uE.value = e; brilho.strength = 0.34 + e*0.16; lente.uniforms.uT.value = performance.now() % 1000/100; scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; if (N.reflexo) refletirPiso(); compor(); scene.matrixWorldAutoUpdate = true; },
     // prepara os shaders da variante atual de luzes para o alvo certo, sem travar
     preparar(){ const a = renderer.getRenderTarget(); renderer.setRenderTarget(rtCena); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(a); return p; } };
 }

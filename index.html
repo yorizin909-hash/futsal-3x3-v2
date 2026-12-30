@@ -122,7 +122,7 @@
 <div class="screen" id="dribMenu"><div class="caixaD"><header><h1>Dribles</h1><button id="fechaDrib">Fechar</button></header>
   <section><h2>Bola no ar</h2><p class="ex">Com a bola, aperte a primeira tecla e logo depois a segunda.</p><ul id="listaAr"></ul></section>
   <section><h2>Bola no chão</h2><p class="ex">Aperte <kbd id="teclaDrib">Shift</kbd> junto com uma direção: para a frente, passa pelo marcador; para o lado, corta; para trás, puxa a bola. O lance decide qual drible daquele tipo sai.</p><ul id="listaChao"></ul></section></div></div>
-<div id="dicaGol"></div>
+<div id="dicaGol"></div><div id="dicaPen"></div><div id="penais"></div>
 <div id="carHud"><span id="carNota">6,0</span><div><b id="carNome"></b><small>Fôlego</small><i><i id="carFolego"></i></i></div></div>
 <div id="carRecado" role="status"><b></b><span></span></div>
 <div id="lance"><i></i><div><b></b><span></span></div></div>
@@ -167,6 +167,7 @@
 <link rel="modulepreload" href="./exterior.js">
 <link rel="modulepreload" href="./quadra.js">
 <link rel="modulepreload" href="./goleiro.js">
+<link rel="modulepreload" href="./penaltis.js">
 <link rel="modulepreload" href="./realismo.js">
 <link rel="modulepreload" href="./animacoes.js">
 <link rel="modulepreload" href="./pessoas3d.js">
@@ -204,6 +205,7 @@ import { texturaBola, pintarBola } from './bolalpf.js';
 import { criarArena } from './arena.js';
 import { criarQuadra } from './quadra.js';
 import { criarGoleiro } from './goleiro.js';
+import { criarPenaltis } from './penaltis.js';
 import { criarCenas } from './cenas.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { criarRealismo, refletir } from './realismo.js';
@@ -396,7 +398,7 @@ function stepBall(dt){
   if (bs.owner){
     const o = bs.owner; conduzir(o, dt); if (!bs.owner) return;
     if (Math.abs(bs.pos.z) > HZ + 0.05 && Math.abs(bs.pos.x) < GOAL_W/2 - 0.1 && o.idx !== 0){ bs.owner = null; bs.vel.copy(o.vel); goal(bs.pos.z > 0 ? 1 : 0); return; }
-    if (!arb.ativo && (Math.abs(bs.pos.x) > HX + R*0.6 || (Math.abs(bs.pos.z) > HZ + R && Math.abs(bs.pos.x) > GOAL_W/2))){ bs.vel.copy(o.vel).multiplyScalar(0.7); arb.saiu(); }
+    if (!arb.ativo && (Math.abs(bs.pos.x) > HX + R*0.6 || (Math.abs(bs.pos.z) > HZ + R && Math.abs(bs.pos.x) > GOAL_W/2))){ bs.vel.copy(o.vel).multiplyScalar(0.7); penais.on ? penais.saiu() : arb.saiu(); }
     return;
   }
   bs.dono = null;
@@ -422,7 +424,7 @@ function stepBall(dt){
   const edge = GOAL_W/2, bx = Math.abs(bs.pos.x), bz = Math.abs(bs.pos.z);
   if (bz > HZ - R && bz < HZ + 0.35){ const poste = Math.abs(bx - edge) < 0.07 + R && bs.pos.y < GOAL_H + R, trave = Math.abs(bs.pos.y - GOAL_H) < 0.07 + R && bx < edge + 0.07; if ((poste || trave) && bs.vel.z*bs.pos.z > 0){ bs.pos.z = Math.sign(bs.pos.z)*(HZ - R); bs.vel.z *= -0.72; if (poste) bs.vel.x += Math.sign(bs.pos.x)*(bx > edge ? 2 : -2); else bs.vel.y += bs.pos.y > GOAL_H ? 2.5 : -1; shake = Math.max(shake, 0.12); soar('trave', 0.95); gritar('quase', 1); } }
   if (bz > HZ + 0.02 && bx < edge - 0.04 && bs.pos.y < GOAL_H - 0.04 && !arb.saida){ goal(bs.pos.z > 0 ? 1 : 0); return; }
-  if (!arb.ativo && (bx > HX + R || bz > HZ + R)) arb.saiu();
+  if (!arb.ativo && (bx > HX + R || bz > HZ + R)) penais.on ? penais.saiu() : arb.saiu();
   if (bx > HX + 1 - R){ bs.pos.x = Math.sign(bs.pos.x)*(HX + 1 - R); bs.vel.x *= -0.35; bs.vel.z *= 0.8; } if (bz > HZ + 1.5 - R){ bs.pos.z = Math.sign(bs.pos.z)*(HZ + 1.5 - R); bs.vel.z *= -0.35; bs.vel.x *= 0.8; }
   // giro visual da bola
   rodar(dt);
@@ -434,11 +436,12 @@ let msgTimer = 0, shake = 0;
 function say(t, s = 1.6){ ev('m', t, s); document.getElementById('msg').textContent = t; msgTimer = s; }
 function refreshHud(){ tela.gols(state.scoreA, state.scoreB); }
 function goal(side){
+  if (penais.on){ penais.gol(); return; }
   const antes = [state.scoreA, state.scoreB], A = bs.lastTouch && bs.lastTouch.team === side && bs.lastTouch.idx !== 0 ? bs.lastTouch : state.chutou && state.chutou.p.team === side && state.chutou.t - state.timeLeft < 3 ? state.chutou.p : null; arb.cancelar();      // desvio no goleiro ainda e gol de quem chutou
   painelFalta(null); if (side === 0) state.scoreA++; else state.scoreB++; if (A) A.gols = (A.gols || 0) + 1;
   const nota = avaliarGol({ antes, depois: [state.scoreA, state.scoreB], lado: side, resta: state.timeLeft, golsDoAutor: A?.gols, drible: A && performance.now() - (A.driblou || -1e9) < 3500, distancia: state.distChute || 0 }); state.ultimoGol = nota;
   jogo.gol(side, A); if (state.ouro) state.timeLeft = 0;      // gol de ouro encerra a prorrogacao
-  ev('g', side, A ? players.indexOf(A) : -1, nota.nivel, 0); comemorar(side, A, nota.nivel);
+  ev('g', side, A ? players.indexOf(A) : -1, nota.nivel, 0); comemorar(side, A, nota.nivel); if (nota.nivel >= 2) camaraLenta(0.6);
 }
 function comemorar(side, A, nivel){ som.efeito('rede', 0.9); som.reage('gol', 0.8 + nivel*0.08); refreshHud(); say('GOOOOL!', nivel ? 2.4 : 1.6); state.celebrate = 2.4; shake = 0.25 + nivel*0.15; state.paused = true; for (const p of players) p.truque = p.batido = null; festa.iniciar({ autor: A, lado: side, nivel }); }
 
@@ -518,7 +521,7 @@ function reporBola(p, dt){                                     // com a bola na 
   p.holdT += dt; p.vel.multiplyScalar(Math.pow(0.82, dt*60)); if (p.holdT < 0.7 || !livre(p)) return;
   const [alvo, nota] = maisLivre(p); if (alvo) entregar(p, alvo, nota);
 }
-function maisLivre(p){ let alvo = null, nota = -1e9; for (const q of players){ if (q.team !== p.team || q === p || q.fora > 0) continue; let perto = 99; for (const z of players) if (z.team !== p.team) perto = Math.min(perto, z.pos.distanceTo(q.pos)); const n = Math.min(perto, 5) + (q === players[state.myId] ? 1 : 0); if (n > nota){ nota = n; alvo = q; } } return [alvo, nota]; }
+function maisLivre(p){ let alvo = null, nota = -1e9; for (const q of players){ if (q.team !== p.team || q === p || q.fora > 0) continue; let perto = 99; for (const z of players) if (z.team !== p.team) perto = Math.min(perto, z.pos.distanceTo(q.pos)); const n = Math.min(perto, 5) + (q === players[state.myId] ? 1 : 0) + (q.pede > 0 ? 3 : 0); if (n > nota){ nota = n; alvo = q; } } return [alvo, nota]; }
 function entregar(p, alvo, nota){                                 // rola, lanca ou da um chutao, conforme a distancia e a marcacao
   p.alvo = alvo; const dist = alvo.pos.distanceTo(p.pos);
   const solta = (sp, vy) => () => { const d = alvo.pos.clone().addScaledVector(alvo.vel, 0.4).sub(p.pos); d.y = 0; d.normalize(); bs.pos.y = Math.max(R, bs.pos.y); bs.owner = null; bs.lastTouch = p; p.cd = 0.8; p.alvo = null; bs.vel.set(d.x*sp, vy, d.z*sp); };
@@ -527,9 +530,10 @@ function entregar(p, alvo, nota){                                 // rola, lanca
   else gesto(p, 'golLanca', 0.7, 1.52, 1.5, solta(Math.min(17, 7 + dist*0.7), 2), { ate: 2.4, sai: 0.25 });
 }
 
-let dtJogo = 1/60, luvas = null;
-// durante o drible (e um instante depois dele) ninguem toma a bola
-const protegido = o => !!o && (!!o.truque || o.imune > 0);
+let dtJogo = 1/60, luvas = null, penais = null;
+// drible e disputa: enquanto ele dura, cada marcador que encosta tem uma chance so. Metade das vezes passa, metade perde
+const driblando = o => !!o && (!!o.truque || o.imune > 0);
+function roubar(p, o){ truques.acabar(o); o.ultimo = null; o.imune = 0; o.gesto = null; o.cd = 0.7; o.lockT = Math.max(o.lockT, 0.42); o.vel.multiplyScalar(0.35); o.anim.parar(); if (p.idx === 0) agarrar(p); else { const bx = bs.pos.x - p.pos.x, bz = bs.pos.z - p.pos.z, n = Math.hypot(bx, bz) || 1; p.lockT = 0; bs.owner = p; pisa(p, [bx/n, bz/n], { pre: 0.05, pos: 0.2, atras: 0.2, abre: 0.6, leva: 0.4 }); } bs.lastTouch = p; soar('toque', 0.7, p.pos.z); }
 function contactsAndSteals(p){
   if (p.stun > 0) return;
   if (arb.saida) return;
@@ -538,7 +542,7 @@ function contactsAndSteals(p){
     if (Math.abs(bs.pos.z - p.pos.z) < 0.7 && dx < p.alcance && bs.pos.y < 2){ if (bs.vel.length() < 22 && Math.random() < 0.6) agarrar(p); else espalmar(p); jogo.defesa(p); say('DEFENDEU!', 0.9); soar('luva', 0.8); gritar(Math.random() < 0.5 ? 'quase' : 'aplauso', 0.8); }
     return;
   }
-  if (p.idx === 0 && p.blocoT > 0 && bs.owner && !protegido(bs.owner) && bs.owner.team !== p.team && bs.pos.distanceTo(p.pos) < 1.1){ p.blocoT = 0; bs.owner.cd = 0.5; bs.owner.gesto = null; bs.owner = null; espalmar(p); return; }
+  if (p.idx === 0 && p.blocoT > 0 && bs.owner && bs.owner.team !== p.team && bs.pos.distanceTo(p.pos) < 1.1 && !(driblando(bs.owner) && truques.passa(bs.owner, p))){ truques.acabar(bs.owner); bs.owner.imune = 0; p.blocoT = 0; bs.owner.cd = 0.5; bs.owner.gesto = null; bs.owner = null; espalmar(p); return; }
   const flat = new THREE.Vector3(p.pos.x, bs.pos.y, p.pos.z);
   if (p.idx === 0 && !bs.owner && bs.vel.length() > 9 && bs.pos.distanceTo(flat) > 0.5) return;   // chute forte só para se vier no corpo ou se ele reagir
   if (!bs.owner && p.idx !== 0 && (bs.lastTouch?.imune > 0 && bs.lastTouch.team !== p.team || players.some(q => q.team !== p.team && q.truque?.D.semBola))) return;      // corta-luz e saida da cavadinha: o marcador nao corta
@@ -550,10 +554,14 @@ function contactsAndSteals(p){
   }
   if (p.slideT > 0 && !p.acertou) for (const o of players) if (o.team !== p.team && o !== bs.owner && !(o.fora > 0) && o.stun <= 0 && p.pos.distanceTo(o.pos) < 0.75){ p.acertou = true; arb.contato(p, o); derrubar(o); break; }   // acertou quem estava sem a bola
   if (arb.cobrador || arb.saida) return;
-  if (bs.owner && bs.owner.team !== p.team && protegido(bs.owner)){ if (p.slideT > 0 && p.pos.distanceTo(bs.owner.pos) < 1.3) p.acertou = true; return; }      // carrinho no drible passa no vazio
+  let naBola = false; if (bs.owner && bs.owner.team !== p.team && driblando(bs.owner)){
+    const o = bs.owner, d = Math.min(p.pos.distanceTo(o.pos), Math.hypot(bs.pos.x - p.pos.x, bs.pos.z - p.pos.z) + 0.2), vai = p.slideT > 0; if (p.acertou && vai || !(vai ? d < 1.3 : d < 0.92 && livre(p) && p.cd <= 0) || o.stun > 0) return;
+    if (truques.passa(o, p)){ if (vai) p.acertou = true; return; }      // carrinho no drible passa no vazio
+    if (!vai) return roubar(p, o); truques.acabar(o); o.imune = 0; o.dribbleT = 0; naBola = true;
+  }
   if (bs.owner && bs.owner.idx !== 0 && bs.owner.team !== p.team && bs.owner.stun <= 0){
     const o = bs.owner, d = p.pos.distanceTo(o.pos);
-    if (p.slideT > 0 && d < 1.3 + 0.25*jogo.at(p, 'desarme') && !p.acertou){                 // o árbitro julga o lance; na bola, o adversário só perde a posse
+    if (p.slideT > 0 && (naBola || d < 1.3 + 0.25*jogo.at(p, 'desarme')) && !p.acertou){                 // o árbitro julga o lance; na bola, o adversário só perde a posse
       p.acertou = true; const r = arb.contato(p, o), f = forward(p); o.cd = 0.5; bs.owner = null; bs.lastTouch = p; bs.vel.set(f.x*6, 1.5, f.z*6); p.slideT = Math.min(p.slideT, 0.25);
       if (r.gravidade > 0.32) derrubar(o); else { o.gesto = null; o.lockT = 0.3; }
     }
@@ -614,6 +622,7 @@ function botThink(p, dt){
   if (bs.owner === p){
     const dGoal = Math.hypot(p.pos.x, p.pos.z - foeGoal); if (dGoal > 11 || !p.mira) p.mira = (Math.random() < 0.5 ? -1 : 1)*(0.45 + Math.random()*0.7);
     target.set(dGoal > 11 ? p.pos.x*0.55 : p.mira, 0, foeGoal); { let m = null; for (const q of players) if (q.team === foe && q.idx !== 0 && !(q.fora > 0)){ const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d < 3.4 && dz*(foeGoal - p.pos.z) > 0 && Math.abs(dx) < 1.6 && (!m || d < m.d)) m = { d, dx }; } if (m) target.set(p.pos.x + (m.dx > 0 ? -1 : 1)*(p.pos.x*(m.dx > 0 ? -1 : 1) > HX - 2.5 ? -4 : 4), 0, p.pos.z + Math.sign(foeGoal - p.pos.z)*3.2); }      // desvia do marcador em vez de bater nele
+    { const q = players.find(q => q.team === p.team && q !== p && q.pede > 0 && !(q.fora > 0)); if (q && livre(p) && p.cd <= 0 && equipe.linha(p, q) > 0.55){ q.pede = 0; pass(p, q); return; } }      // o companheiro pediu e a linha esta livre
     p.pensaT = (p.pensaT || 0) - dt; if (p.pensaT <= 0){ p.pensaT = 0.35 + Math.random()*0.3; const o = equipe.passeBom(p); let ap = 9; for (const q of players) if (q.team === foe) ap = Math.min(ap, q.pos.distanceTo(p.pos)); if (o && livre(p) && dGoal > 6 && o.n > (ap < 2.4 ? 2.1 : 3.4) && Math.random() < (ap < 2.4 ? 0.6 : 0.4)) pass(p, o.q); } let pd = 1e9;
     for (const q of players) if (q.team === foe) pd = Math.min(pd, q.pos.distanceTo(p.pos));
     const mir = Math.atan2(p.mira - p.pos.x, foeGoal - p.pos.z), dif = Math.abs(Math.atan2(Math.sin(mir - p.dir), Math.cos(mir - p.dir))); if (dGoal < 10.5 && p.cd <= 0 && (dif < 0.28 || dGoal < 5.5)){ if (livre(p)) p.dir = mir; kick(p, 14 + Math.random()*6); }
@@ -657,8 +666,9 @@ function updatePlayer(p, dt, controlled){ dtJogo = dt; const I = p.entrada || in
     if (I === input) readMove(); p.pique = Math.max(0, (p.pique || 0) - dt); const sp = (jogo.correr(p, dt, I.sprint, Math.hypot(I.x, I.z) > 0.2) ? 6.8 + 0.7*jogo.at(p, 'velocidade') : 5.4 + 0.2*jogo.at(p, 'velocidade')) + (p.pique > 0 ? 1.2 : 0), k = Math.min(1, dt*10);
     { let ax = (I.x*sp - p.vel.x)*k, az = (I.z*sp - p.vel.z)*k; const a = Math.hypot(ax, az), mx = 34*dt; if (a > mx){ ax *= mx/a; az *= mx/a; } p.vel.x += ax; p.vel.z += az; }
     if (I.charging) I.charge = Math.min(1, I.charge + dt*1.4);
-    if (I.kick){ kick(p, 11 + I.charge*12); I.kick = false; I.charge = 0; }
-    if (I.pass){ pass(p); I.pass = false; } if (I.drib){ const l = I.x*Math.cos(p.dir) - I.z*Math.sin(p.dir); dribble(p, Math.abs(l) > 0.35 ? Math.sign(l) : 0, Math.hypot(I.x, I.z) > 0.3 ? I.x*Math.sin(p.dir) + I.z*Math.cos(p.dir) : 0); I.drib = false; } if (I.pedido){ truques.iniciar(p, I.pedido); I.pedido = null; } if (I.slide){ slide(p); I.slide = false; }
+    // comando dado um instante antes da bola chegar sai de primeira; passe sem a bola pede para o companheiro
+    if (I.kick){ p.guarda = { t: 0.28, f: 11 + I.charge*12 }; I.kick = false; I.charge = 0; } if (I.pass){ if (bs.owner !== p && bs.owner?.team === p.team) p.pede = 1.1; p.guarda = { t: 0.22 }; I.pass = false; }
+    if (p.guarda){ if (bs.owner === p && livre(p)){ const q = p.guarda; p.guarda = null; q.f ? kick(p, q.f) : pass(p); } else if ((p.guarda.t -= dt) <= 0) p.guarda = null; } p.pede = Math.max(0, (p.pede || 0) - dt); if (I.drib){ const l = I.x*Math.cos(p.dir) - I.z*Math.sin(p.dir); dribble(p, Math.abs(l) > 0.35 ? Math.sign(l) : 0, Math.hypot(I.x, I.z) > 0.3 ? I.x*Math.sin(p.dir) + I.z*Math.cos(p.dir) : 0); I.drib = false; } if (I.pedido){ truques.iniciar(p, I.pedido); I.pedido = null; } if (I.slide){ slide(p); I.slide = false; }
   } else if (!p.net) botThink(p, dt);
   if (p.gesto?.freio) p.vel.multiplyScalar(Math.pow(1 - p.gesto.freio, dt*60));
   p.pos.addScaledVector(p.vel, dt); if (controlled && p.idx === 0){ luvas.cercar(p); if (p.lockT > 0){ p.apertou = !!I.charging; luvas.limpa(I); } }
@@ -685,7 +695,7 @@ const cenas = criarCenas({ exterior: () => exterior, visual: () => visual, arbit
 arb = criarArbitro({ THREE, state, players, bs, scene, HX, HZ, gravEm: t => { say(t, 1); soar('apito', 0.45); if (state.chutou && state.chutou.t - state.timeLeft < 2.2 && t !== 'Lateral') gritar('quase', 0.85); }, chutar: (p, f) => kick(p, f), passar: p => pass(p), livre: p => livre(p), cenas: { foco(f){ cenas.foco(f); ev('c', f ? [...f.p.toArray(), ...f.a.toArray(), f.f].map(n => +n.toFixed(2)) : null); } }, painel: painelFalta,
   novoCorpo(){ const obj = new THREE.Group(), rig = criarModelo({ quem: { ...pessoa(23, 1), manga: 'longa', capitao: false, estilo: 'raspado', barba: 'cavanhaque' }, time: { ...TIMES[0], c1: '#e9ff1f', c2: '#0b0f18', padrao: 'riscas' }, nome: 'Árbitro', numero: '', goleiro: true, camisa: '#d9f21a', calcao: '#10141c', meia: '#10141c', pele: PELE[1], tenis: '#111318', semMarcas: true }); obj.add(rig); const s = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), contatoMat); s.rotation.x = -Math.PI/2; s.position.y = 0.012; obj.add(s); return { obj, anim: new Animador(rig, false) }; } });
 luvas = criarGoleiro({ THREE, state, players, bs, scene, HZ, GOAL_W, R, GRAV, livre, gesto, entregar, maisLivre, jogo: { at: (...a) => jogo.at(...a), correr: (...a) => jogo.correr(...a) } });
-truques = criarDribles({ THREE, state, players, bs, HX, HZ, passar: p => pass(p), chutar: (p, f) => kick(p, f), livre: p => livre(p), avisar(p, D){ p.driblou = performance.now(); if (p.truque) ev('d', players.indexOf(p), D.id, p.truque.s, +p.truque.dir.toFixed(3)); if (p === players[state.myId]) nomeDrible(D.n); }, quebrou(q){ gritar('ole', 0.8); ev('b', players.indexOf(q), q.batido.l, q.batido.d, q.batido.caneta ? 1 : 0); } });
+truques = criarDribles({ THREE, state, players, bs, HX, HZ, passar: p => pass(p), chutar: (p, f) => kick(p, f), livre: p => livre(p), avisar(p, D){ p.driblou = performance.now(); if (p.truque) ev('d', players.indexOf(p), D.id, p.truque.s, +p.truque.dir.toFixed(3)); if (p === players[state.myId]) nomeDrible(D.n); }, chance: (p, q) => THREE.MathUtils.clamp(0.5 + 0.1*jogo.at(p, 'drible') - 0.1*jogo.at(q, 'desarme'), 0.38, 0.62), perdeu: (p, q) => roubar(q, p), quebrou(q){ gritar('ole', 0.8); if (bs.owner?.humano || q.humano) camaraLenta(0.26); ev('b', players.indexOf(q), q.batido.l, q.batido.d, q.batido.caneta ? 1 : 0); } });
 function nomeDrible(n){ const e = document.getElementById('truque'); e.textContent = n; e.classList.add('on'); clearTimeout(e.t); e.t = setTimeout(() => e.classList.remove('on'), 900); }
 festa = criarComemoracoes({ THREE, state, players, bs, arena, cenas, HX, HZ, animar: animatePlayer }); festa.aoFim(() => { resetPositions(); state.paused = false; });
 addEventListener('keydown', e => { if (festa.ativa && !festa.dados.final && festa.dados.t > 1.2 && !e.repeat && state.online !== 'visita' && !tela.configAberta && acaoDe(e.code) !== 'Escape') festa.terminar(); });
@@ -705,7 +715,7 @@ function energiaTorcida(){                                    // perto do gol, f
 }
 let tRange = 0;
 function mixar(dt){
-  const c = cenas.ativa ? ['fora', 'entrada', 'entrada', 'hino', 'posicao'][cenas.cena] : null, onde = state.mode === 'menu' ? 'menu' : state.mode === 'carregando' ? 'carga' : state.menuDribles || tela.configAberta ? 'pausa' : c || (state.timeLeft <= 0 ? 'fim' : festa.ativa ? 'festa' : 'jogo');
+  const c = cenas.ativa ? ['fora', 'entrada', 'entrada', 'hino', 'posicao'][cenas.cena] : null, onde = penais?.on ? 'jogo' : state.mode === 'menu' ? 'menu' : state.mode === 'carregando' ? 'carga' : state.menuDribles || tela.configAberta ? 'pausa' : c || (state.timeLeft <= 0 ? 'fim' : festa.ativa ? 'festa' : 'jogo');
   som.quadro(dt, { onde, energia: onde === 'jogo' ? energiaTorcida() : 0, lbf: LIGA.id !== 'lpf' });
   if ((tRange -= dt) <= 0 && onde === 'jogo') for (const p of players){ const m = p.anim.mov; if (p.vel.length() > 2.6 && (Math.abs(m.lado) > 8.5 || m.frente < -9)){ som.efeito('tenis' + (1 + (Math.random()*3 | 0)), p.idx === 0 ? 0.12 : 0.2 + Math.random()*0.16, { taxa: 0.85 + Math.random()*0.35, lado: ladoSom(p.pos.z) }); tRange = 0.16 + Math.random()*0.3; break; } }
 }
@@ -757,7 +767,8 @@ const cargaInicial = carregar();
 
 // ---------- relógio e loop principal ----------
 function fmt(s){ s = Math.max(0, Math.ceil(s)); return String(Math.floor(s/60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
-const clockT = new THREE.Clock(); let crowdT = 0, menuT = 0;
+const clockT = new THREE.Clock(); let lento = 0; const camaraLenta = s => { if (!state.online) lento = s; };      // so contra o computador: no online todos andam no mesmo tempo
+let crowdT = 0, menuT = 0;
 function setTeamHud(){ tela.placar(state.teamA, state.teamB, LIGA.id); }
 function painelFalta(f){
   jogo.cartao(f);
@@ -766,10 +777,12 @@ function painelFalta(f){
   const e = document.getElementById('lance'); if (!f){ e.classList.remove('on'); return; } e.querySelector('i').className = f.cartao || ''; e.querySelector('b').textContent = f.titulo + (f.cartao ? ' e cartão ' + f.cartao : ''); e.querySelector('span').textContent = f.nome + ' · carrinho ' + f.motivo; e.classList.add('on');
   tela.faltas(f.faltas);
 }
+// apito final: com empate, quem manda e o placar dos penaltis
+function encerrar(){ const [a, b] = state.pen || [state.scoreA, state.scoreB], l = a > b ? 0 : 1; ev('x', state.pen); som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = a === b ? 2.4 : 5.5; state.paused = true; if (a !== b) festa.iniciar({ autor: players.filter(p => p.team === l && !(p.fora > 0)).sort((x, y) => (y.gols || 0) - (x.gols || 0))[0], lado: l, nivel: Math.abs(a - b) <= 1 ? 3 : 2, final: true }); const meu = players[state.myId].team ? b - a : a - b; say(meu > 0 ? 'VITÓRIA!' : meu < 0 ? 'DERROTA' : 'EMPATE', 6); }
 let relogioAntes = '', forcaAntes = -1; const barraForca = document.querySelector('#power i');
 function loop(){
   requestAnimationFrame(loop);
-  const real = clockT.getDelta(), dt = Math.min(real, 0.05); mixar(dt); if (state.mode === 'carregando' || !state.pronto) return; crowdT += dt; tela.fps(real);
+  const real = clockT.getDelta(); let dt = Math.min(real, 0.05); if (lento > 0 && !state.menuDribles){ lento -= dt; dt *= 0.38; } mixar(dt); if (state.mode === 'carregando' || !state.pronto) return; crowdT += dt; tela.fps(real);
   if (!state.menuDribles) arena.atualizar(dt);
   if (state.mode === 'menu'){
     menuT += dt; menuStage.visible = true; ball.visible = false; bolaVista.visible = false; ballShadow.visible = false;
@@ -777,20 +790,21 @@ function loop(){
     if (carreiraTela.cobre) return; setMenuCamera(dt); animateMenu(menuT, dt); visual.desenhar(); return;
   }
   menuStage.visible = false; ball.visible = true; bolaVista.visible = true; ballShadow.visible = true; for (const p of players) p.obj.visible = true;
-  if (state.online === 'visita') assistir(dt);
+  if (state.online === 'visita'){ assistir(dt); if (state.mode !== 'solo') return; penais.assistir(dt); }
+  else if (penais.on){ if (!state.menuDribles) penais.atualizar(dt); }
   else if (!state.paused && !state.menuDribles){
     if (state.mode === 'solo'){
       for (const p of players) updatePlayer(p, dt, p === players[state.myId] || !!p.entrada); stepBall(dt);
       state.timeLeft -= dt; mostraRelogio();
       if (state.timeLeft <= 0 && !state.paused && jogo.on && jogo.op.mata && !state.ouro && state.scoreA === state.scoreB){ state.ouro = true; state.timeLeft = 60; som.efeito('apito', 1); say('GOL DE OURO!', 2.2); jogoRecado('Prorrogação', 'Quem marcar primeiro vence. Se ninguém marcar, vai para os pênaltis.'); }
-      if (state.timeLeft <= 0 && !state.paused){ ev('x'); som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = state.scoreA === state.scoreB ? 2.4 : 5.5; state.paused = true; if (state.scoreA !== state.scoreB) festa.iniciar({ autor: players.filter(p => p.team === (state.scoreA > state.scoreB ? 0 : 1)).sort((a, b) => (b.gols || 0) - (a.gols || 0))[0], lado: state.scoreA > state.scoreB ? 0 : 1, nivel: Math.abs(state.scoreA - state.scoreB) <= 1 ? 3 : 2, final: true }); say(state.scoreA > state.scoreB ? 'VITÓRIA!' : state.scoreA < state.scoreB ? 'DERROTA' : 'EMPATE', 6); }
+      if (state.timeLeft <= 0 && !state.paused){ state.timeLeft = 0; mostraRelogio(); if (state.scoreA === state.scoreB && (!jogo.on || jogo.op.mata)) penais.iniciar(); else encerrar(); }
     } else { for (const p of players) updatePlayer(p, dt, false); stepBall(dt); }
   }
   if (state.celebrate > 0) state.celebrate -= dt;
   if (msgTimer > 0){ msgTimer -= dt; if (msgTimer <= 0) document.getElementById('msg').textContent = ''; }
   { const f = input.charging ? input.charge*100 : 0; if (f !== forcaAntes){ forcaAntes = f; barraForca.style.width = f + '%'; } }
-  const me = players[state.myId]; luvas.ajuda(me, me.idx === 0 && !cenas.ativa && !festa.ativa && state.timeLeft > 0 && !(state.paused && state.online !== 'visita'), rotulo);
-  for (const p of players){ p.arrow.visible = !cenas.ativa && !festa.ativa && p.team === me.team && (p.idx !== 0 || (p === me && cenas.nome() !== 'Goleiro')); p.arrow.position.y = 2.5 + Math.sin(performance.now()/180)*0.07; p.arrow.rotation.y += dt*2.5; if (state.paused && !cenas.ativa && !festa.ativa && !state.menuDribles && state.online !== 'visita') animatePlayer(p, dt); }
+  const me = players[state.myId]; if (!penais.on) luvas.ajuda(me, me.idx === 0 && !cenas.ativa && !festa.ativa && state.timeLeft > 0 && !(state.paused && state.online !== 'visita'), rotulo);
+  for (const p of players){ p.arrow.visible = !penais.on && !cenas.ativa && !festa.ativa && p.team === me.team && (p.idx !== 0 || (p === me && cenas.nome() !== 'Goleiro')); p.arrow.position.y = 2.5 + Math.sin(performance.now()/180)*0.07; p.arrow.rotation.y += dt*2.5; if (state.paused && !penais.on && !cenas.ativa && !festa.ativa && !state.menuDribles && state.online !== 'visita') animatePlayer(p, dt); }
   if (state.fimT > 0 && !state.menuDribles && (state.fimT -= dt) <= 0){ mostrarFim(); if (state.mode !== 'solo') return; }
   if (festa.ativa && !state.menuDribles){ festa.atualizar(dt); bolaNaRede(dt); }
   if (!cenas.ativa && !state.menuDribles && state.online !== 'visita') arb.atualizar(dt); if (jogo.on && !cenas.ativa && !state.menuDribles) jogo.atualizar(dt);
@@ -822,7 +836,7 @@ async function iniciarPartida(op){
     clearPlayers(); const meuAp = C ? C.ap : meuPersonagem(), meuI = op.online ? op.online.eu : (C ? C.pos : op.posicao) === 'gol' ? 0 : 1, nomes = C ? C.nomes : op.liga !== 'lpf' ? [['Tavares', 'Você', 'Dedé'], ['Baiano', 'Juninho', 'Kauã']] : [NAMES_A, NAMES_B];
     for (let i = 0; i < 6; i++){ await quadro(0.4 + i*0.06, 'Vestindo os uniformes'); const t = i/3 | 0, k = i % 3, g = op.online?.gente.find(x => x.vaga === i), ap = op.online ? g && normalizar(g.ap) : i === meuI ? meuAp : null, repetido = !ap && t === 0 && NUMEROS[0][k] === (op.online ? null : meuAp?.numero), p = makePlayer(t, k, g ? g.nome : i === meuI && !op.online ? op.nome || 'Você' : i === 1 && !C ? 'Rocha' : nomes[t][k], t ? B : A, i, { ap, numero: repetido ? NUMEROS[0][k] + 10 : null }); p.gols = 0; p.humano = op.online ? !!g : i === meuI; if (g && op.online.papel === 'dono' && i !== op.online.eu) p.entrada = { x: 0, z: 0, charge: 0 }; players.push(p); }
     if (state.online === 'dono') players.forEach(grampear); await quadro(0.78, 'Acendendo as luzes');
-    relogioAntes = ''; state.chutou = null; state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.celebrate = state.fimT = 0; state.ouro = false; state.menuDribles = false; refreshHud(); setTeamHud(); mostraRelogio(); state.myId = meuI; state.expulso = null; players.forEach((p, i) => p.arrow.material.color.set(i === meuI ? 0xffd21f : 0x4fc3ff).multiplyScalar(1.5)); if (meuI % 3 === 0) cenas.definir(1); else cenas.lembrar(); camFlip = 1; menuStage.visible = false; bolaVista.visible = true; arb.zerar(); resetPositions(); arena.setTimes(A, B); if (!arena.favela) exterior.setTimes([A, B]); medirLuz(); lastBoard = '';
+    relogioAntes = ''; state.chutou = null; state.scoreA = state.scoreB = 0; state.timeLeft = 180; state.celebrate = state.fimT = 0; state.ouro = false; state.pen = null; state.menuDribles = false; refreshHud(); setTeamHud(); mostraRelogio(); state.myId = meuI; state.expulso = null; players.forEach((p, i) => p.arrow.material.color.set(i === meuI ? 0xffd21f : 0x4fc3ff).multiplyScalar(1.5)); if (meuI % 3 === 0) cenas.definir(1); else cenas.lembrar(); camFlip = 1; menuStage.visible = false; bolaVista.visible = true; arb.zerar(); resetPositions(); arena.setTimes(A, B); if (!arena.favela) exterior.setTimes([A, B]); medirLuz(); lastBoard = '';
     await quadro(0.88, 'Chamando os times'); arena.fogos.forEach(l => l.visible = true); await noMaximo(visual.preparar(), 6000); if (eu !== partida) return;
     if (op.online){ tela.progressoEntrada(0.95, 'Esperando os outros jogadores'); await esperarTodos(); if (eu !== partida) return; }
     tela.progressoEntrada(1, 'Bola no centro'); const falta = 2600 - (performance.now() - t0); await folga(Math.max(250, falta)); if (eu !== partida) return;
@@ -830,12 +844,15 @@ async function iniciarPartida(op){
   } catch (e){ if (e !== 0){ console.error(e); sairDaPartida(); op.carreira ? carreiraTela.abrir() : tela.menu(); } }
 }
 function sairDaPartida(){
-  partida++; jogo.parar(); state.ouro = false; for (const k in keys) keys[k] = false; tela.fecharEntrada(); cenas.cancelar(); festa.cancelar(); arb.cancelar(); arb.ver(false); painelFalta(null); msgTimer = 0; document.getElementById('msg').textContent = ''; document.body.classList.remove('cinema', 'playing');
+  partida++; jogo.parar(); penais.cancelar(); state.ouro = false; lento = 0; for (const k in keys) keys[k] = false; tela.fecharEntrada(); cenas.cancelar(); festa.cancelar(); arb.cancelar(); arb.ver(false); painelFalta(null); msgTimer = 0; document.getElementById('msg').textContent = ''; document.body.classList.remove('cinema', 'playing');
   bs.owner = null; clearPlayers(); state.online = null; state.mode = 'menu'; camSeca = true; state.paused = false; state.menuDribles = false; state.fimT = 0; fotos.length = 0; fila.length = 0;
 }
-function mostrarFim(){ if (jogo.on){ const r = jogo.resultado(); sairDaPartida(); carreiraTela.terminou(r); return; } const meu = players[state.myId], op = ultima; tela.fim({ A: state.teamA, B: state.teamB, a: state.scoreA, b: state.scoreB, eu: meu ? meu.team : 0, liga: LIGA.id, denovo: state.online === 'visita' ? null : state.online ? () => { sairDaPartida(); rede.manda({ t: 'voltar' }); } : () => { sairDaPartida(); iniciarPartida(op); } }); }
+function mostrarFim(){ if (jogo.on){ const r = jogo.resultado(); sairDaPartida(); carreiraTela.terminou(r); return; } const meu = players[state.myId], op = ultima; tela.fim({ A: state.teamA, B: state.teamB, a: state.scoreA, b: state.scoreB, eu: meu ? meu.team : 0, liga: LIGA.id, pen: state.pen, denovo: state.online === 'visita' ? null : state.online ? () => { sairDaPartida(); rede.manda({ t: 'voltar' }); } : () => { sairDaPartida(); iniciarPartida(op); } }); }
 
 // ---------- modo carreira ----------
+penais = criarPenaltis({ THREE, state, players, bs, scene, HZ, GOAL_W, R, input, ler: readMove, mover: updatePlayer, animar: animatePlayer, gesto, cenas, arb, som, soar, gritar, say, ev, rotulo, at: (...a) => jogo.at(...a), livreLuvas: (p, v) => luvas.ajuda(p, v, rotulo), aoFim: () => encerrar(),
+  rede: { bola: stepBall, naRede: bolaNaRede, giro: (s, f) => giroB.set(s, (Math.random() - 0.5)*0.8, 0).multiplyScalar(16 + f*22) } });
+visual.mudas.push(ginasio.base.hemi, ginasio.base.luzTunel);
 let tRecado = 0; function jogoRecado(quem, txt){ const e = document.getElementById('carRecado'); clearTimeout(tRecado); if (!quem){ e.classList.remove('on'); return; } e.querySelector('b').textContent = quem; e.querySelector('span').textContent = txt; e.classList.add('on'); tRecado = setTimeout(() => e.classList.remove('on'), 4200); }
 const jogo = criarJogoCarreira({ state, players, bs, arb, recado: jogoRecado, sair: (motivo, r) => carreiraTela.substituido(motivo, r) });
 const carreiraTela = criarTelaCarreira({ tela, LIGAS, som, criar: criarCarreira, normalizar, inicial: () => aparenciaAtual(false), girar: focarMenu,
@@ -848,7 +865,7 @@ const n2 = v => Math.round(v*100)/100; let tEnvio = 0, relogioRede = 0, prontos 
 const rede = criarRede({
   sala: s => { if (state.mode === 'menu') tela.sala(s); }, erro: (m, s) => tela.erro(m, s), comecar: m => { prontos = new Set(); iniciarPartida({ liga: m.liga, a: m.a, b: m.b, online: { papel: m.dono ? 'dono' : 'visita', eu: m.eu, gente: m.gente } }); },
   vai: () => liberar?.(), pronto: m => { prontos.add(m.vaga); dorPonto?.(); }, foto: m => { if (state.online === 'visita'){ liberar?.(); if (fotos.length > 40) fotos.splice(0, 20); m.em = performance.now(); fotos.push(m); } },
-  comando(m){ const p = players[m.vaga], I = p?.entrada; if (!I) return; const c = v => Math.max(-1, Math.min(1, +v || 0)); I.x = c(m.x); I.z = c(m.z); const l = Math.hypot(I.x, I.z); if (l > 1){ I.x /= l; I.z /= l; } I.sprint = !!m.s; I.charging = !!m.c; if (m.k){ I.kick = true; I.charge = Math.max(0, Math.min(1, +m.f || 0)); } if (m.p) I.pass = true; if (m.l) I.slide = true; if (m.d) I.drib = true; if (typeof m.o === 'string' && DRIBLES.some(d => d.id === m.o)) I.pedido = m.o; },
+  comando(m){ const p = players[m.vaga], I = p?.entrada; if (!I) return; const c = v => Math.max(-1, Math.min(1, +v || 0)); I.x = c(m.x); I.z = c(m.z); const l = Math.hypot(I.x, I.z); if (l > 1){ I.x /= l; I.z /= l; } I.sprint = !!m.s; I.charging = !!m.c; if (m.k){ I.kick = true; I.charge = Math.max(0, Math.min(1, +m.f || 0)); } I.alvo = Array.isArray(m.a) && m.a.length === 2 && m.a.every(Number.isFinite) ? [Math.max(-1.7, Math.min(1.7, m.a[0])), Math.max(0.12, Math.min(2.2, m.a[1]))] : null; if (m.p) I.pass = true; if (m.l) I.slide = true; if (m.d) I.drib = true; if (typeof m.o === 'string' && DRIBLES.some(d => d.id === m.o)) I.pedido = m.o; },
   saiu(m){ const p = players[m.vaga]; if (p){ p.entrada = null; p.humano = false; say(p.name + ' saiu', 1.4); } prontos.add(m.vaga); dorPonto?.(); },
   voltar(){ if (state.online){ sairDaPartida(); document.getElementById('fim').classList.remove('on'); tela.menu(); } }, fechou(){ if (state.online) sairDaPartida(); tela.deixar('A sala foi fechada.', true); }, caiu(){ if (state.online) sairDaPartida(); tela.deixar('A conexão caiu.', true); }
 });
@@ -865,12 +882,13 @@ const EVENTO = {
   g: (lado, i, nivel) => { if (lado === 0) state.scoreA++; else state.scoreB++; painelFalta(null); comemorar(lado, players[i] || null, nivel); }, r: () => { if (cenas.ativa) return; festa.cancelar(); for (const p of players){ p.truque = p.batido = null; p.anim.limpar(); p.obj.position.y = 0; } },
   p: () => { if (cenas.ativa) cenas.pular(); }, c: f => cenas.foco(f && { p: new THREE.Vector3(f[0], f[1], f[2]), a: new THREE.Vector3(f[3], f[4], f[5]), f: f[6] }), f: f => painelFalta(f),
   o: (n, v, z, t) => som.efeito(n, v, { lado: ladoSom(z), taxa: t }), u: (n, v) => som.reage(n, v),
-  x: () => { som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = 2.4; if (state.scoreA !== state.scoreB){ state.fimT = 5.5; const l = state.scoreA > state.scoreB ? 0 : 1; festa.iniciar({ autor: players.find(p => p.team === l && p.idx), lado: l, nivel: 2, final: true }); } state.acabou = true; const eu = players[state.myId].team, s = (state.scoreA - state.scoreB)*(eu ? -1 : 1); say(s > 0 ? 'VITÓRIA!' : s < 0 ? 'DERROTA' : 'EMPATE', 6); }
+  w: (...a) => penais.receber(...a),
+  x: pen => { state.pen = pen || null; const [pa, pb] = pen || [state.scoreA, state.scoreB]; som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = 2.4; if (pa !== pb){ state.fimT = 5.5; const l = pa > pb ? 0 : 1; festa.iniciar({ autor: players.find(p => p.team === l && p.idx), lado: l, nivel: 2, final: true }); } state.acabou = true; const eu = players[state.myId].team, s = (pa - pb)*(eu ? -1 : 1); say(s > 0 ? 'VITÓRIA!' : s < 0 ? 'DERROTA' : 'EMPATE', 6); }
 };
 let agoraRede = null, tComando = 0;
 function assistir(dt){
   // comandos deste jogador
-  readMove(); if (input.charging) input.charge = Math.min(1, input.charge + dt*1.4); tComando += dt; if (tComando > 0.05 || input.pass || input.kick || input.slide || input.drib || input.pedido){ tComando = 0; rede.manda({ t: 'in', x: n2(input.x), z: n2(input.z), s: input.sprint ? 1 : 0, c: input.charging ? 1 : 0, k: input.kick ? 1 : 0, f: n2(input.charge), p: input.pass ? 1 : 0, l: input.slide ? 1 : 0, d: input.drib ? 1 : 0, o: input.pedido }); if (input.kick) input.charge = 0; input.pass = input.kick = input.slide = input.drib = false; input.pedido = null; }
+  readMove(); if (input.charging) input.charge = Math.min(1, input.charge + dt*(penais.mira ? 0.95 : 1.4)); tComando += dt; if (tComando > 0.05 || input.pass || input.kick || input.slide || input.drib || input.pedido){ tComando = 0; rede.manda({ t: 'in', x: n2(input.x), z: n2(input.z), s: input.sprint ? 1 : 0, c: input.charging ? 1 : 0, k: input.kick ? 1 : 0, f: n2(input.charge), p: input.pass ? 1 : 0, l: input.slide ? 1 : 0, d: input.drib ? 1 : 0, o: input.pedido, ...(penais.mira ? { a: penais.mira.map(n2) } : {}) }); if (input.kick) input.charge = 0; input.pass = input.kick = input.slide = input.drib = false; input.pedido = null; }
   if (!fotos.length) return; const fim = fotos[fotos.length - 1].h, alvo = fim - 0.11; if (agoraRede === null || Math.abs(alvo - agoraRede) > 0.6) agoraRede = alvo; else agoraRede += dt*(1 + Math.max(-0.12, Math.min(0.12, (alvo - agoraRede)*1.2)));      // assiste 110 ms atras, para sempre ter duas fotos
   while (fotos.length > 1 && fotos[0].h <= agoraRede){ const f = fotos[0]; if (!f.lida){ f.lida = true; for (const [k, ...a] of f.e) EVENTO[k]?.(...a); state.scoreA = f.s[0]; state.scoreB = f.s[1]; state.timeLeft = f.s[2]; if (!festa.ativa && !cenas.ativa) state.paused = !!f.z; refreshHud(); mostraRelogio(); } if (fotos[1].h <= agoraRede) fotos.shift(); else break; }
   const A = fotos[0], B = fotos[1] || A, k = B.h > A.h ? Math.max(0, Math.min(1, (agoraRede - A.h)/(B.h - A.h))) : 1, mix = (a, b) => a + (b - a)*k; if (cenas.ativa || festa.ativa) return; const longe = Math.hypot(B.b[0] - A.b[0], B.b[2] - A.b[2]) > 4;

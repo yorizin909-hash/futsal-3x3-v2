@@ -55,7 +55,7 @@ function trajeto(D, t){
   const K = D.b; let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], T = (b[0] - a[0])*D.dur, k = Math.min(1, Math.max(0, (t - a[0])/(b[0] - a[0]))), m = D.modo[i]; if (m === 'pe') return chave(K, t, 3);
   const e = m === 'rola' ? 1 - Math.pow(1 - k, 1.75) : m === 'ar' ? k : k*k*(3 - 2*k)*0.4 + k*0.6, ya = a[3] ?? 0.2, yb = b[3] ?? 0.2; let y = 0.2; if (m === 'ar'){ const s = k*T, G = 19.6, vy = (yb - ya + G*T*T/2)/T; y = ya + vy*s - G*s*s/2; } return [t, a[1] + (b[1] - a[1])*e, a[2] + (b[2] - a[2])*e, y];
 }
-export function criarDribles({ THREE, state, players, bs, HX, HZ, passar, chutar, livre, avisar, quebrou = () => {} }){
+export function criarDribles({ THREE, state, players, bs, HX, HZ, passar, chutar, livre, avisar, quebrou = () => {}, chance = () => 0.5, perdeu = () => {} }){
   const lim = THREE.MathUtils.clamp, V = (x, y, z) => new THREE.Vector3(x, y, z), usados = new Map();
   const dirF = p => [Math.sin(p.dir), Math.cos(p.dir)], golDe = p => p.team === 0 ? -HZ : HZ;
   function marcador(p){                                       // adversario mais incomodo e onde ele esta em relacao ao jogador
@@ -76,13 +76,15 @@ export function criarDribles({ THREE, state, players, bs, HX, HZ, passar, chutar
   function bater(q, lx, lz, forte, caneta = false){                            // o marcador cai na finta: vai para o lado errado e demora a voltar
     if (q.stun > 0) return; q.lockT = Math.max(q.lockT, forte ? 0.85 : 0.6); q.cd = Math.max(q.cd, 0.8); q.vel.set(lx*2.4, 0, lz*2.4); q.passos = new Passos(q); q.batido = { t: 0, d: forte ? 0.85 : 0.6, l: Math.sign(lx*Math.cos(q.dir) - lz*Math.sin(q.dir)) || 1 }; if (caneta) q.batido.caneta = true; quebrou(q);
   }
+  // cada marcador tem uma unica chance por drible, e o resultado vale ate o fim dele
+  function vence(T, p, q){ if (!T.disputa.has(q)) T.disputa.set(q, Math.random() < chance(p, q)); return T.disputa.get(q); }
+  const passa = (p, q) => { const T = p.truque || p.ultimo; return !T?.disputa || vence(T, p, q); };
   function iniciar(p, id, ladoPref = 0){
     const D = POR[id]; if (!D || p.truque || p.gesto || p.stun > 0 || p.lockT > 0 || p.slideT > 0) return false; if (D.semBola ? bs.owner : bs.owner !== p) return false;
     const h = usados.get(p) || []; usados.set(p, [id, ...h].slice(0, 4)); if (D.passe){ p.anim.semOlhar = 0.6; passar(p); avisar(p, D); return true; }
     const m = marcador(p), [fx, fz] = dirF(p); let s = ladoPref || (m ? (m.l > 0 ? -1 : 1) : Math.random() < 0.5 ? -1 : 1); if ((D.lat ?? 1) < 0) s = -s; const lx = Math.cos(p.dir)*Math.sign(D.lat ?? 1)*s; if (D.lat && Math.abs(p.pos.x + lx*2) > HX - 0.6) s = -s;
     if (p.passos) p.passos = null; const T = { D, s, t: 0, dir: p.dir, m, ok: true, ini: p.pos.clone(), bola0: bs.pos.clone(), bateu: false };
-    if (m && !D.semBola){ const frente = m.f > 0.4, dist = Math.abs(m.d - 1.6); // quem decide e o lance: distancia certa, marcador jogado para o lado errado ou embalado, e nao repetir o mesmo drible
-      let c = 0.7 - dist*0.18; const q = m.q, vl = q.vel.x*fz - q.vel.z*fx, vf = q.vel.x*fx + q.vel.z*fz, sai = Math.sign(D.lat || 1)*s; if (vl*sai < -0.8) c += 0.2; if (vf < -2) c += 0.14; if (Math.cos(q.dir - p.dir) > 0.3) c += 0.15; if (h.includes(id)) c -= 0.16; if (D.ar) c += 0.08; if (p.vel.length() < 1) c -= 0.05; if (D.passa && !frente) T.m = null; T.ok = !T.m || Math.random() < lim(c, 0.22, 0.95); }
+    T.disputa = new Map(); if (m && !D.semBola){ if (D.passa && m.f <= 0.4) T.m = null; T.ok = !T.m || vence(T, p, m.q); }      // cara ou coroa: ou passa, ou perde a bola
     if (D.passa){                                              // trajetorias no mundo: bola passa pelo marcador e o jogador contorna
       const base = T.m ? T.m.q.pos.clone() : p.pos.clone().add(V(fx*1.7, 0, fz*1.7)), dd = Math.max(1, Math.hypot(base.x - p.pos.x, base.z - p.pos.z)), ux = (base.x - p.pos.x)/dd, uz = (base.z - p.pos.z)/dd, px = uz*s, pz = -ux*s, alem = 1.75 + (D.longe || 0), tun = D.passa === 'tunel';
       T.dir = Math.atan2(ux, uz); let fim = base.clone().add(V(ux*alem, 0, uz*alem)); fim.x = lim(fim.x, -HX + 1, HX - 1); fim.z = lim(fim.z, -HZ + 1.6, HZ - 1.6); T.meio = base.clone().add(D.passa === 'lados' ? V(px*(D.curva || 0.8), 0, pz*(D.curva || 0.8)) : V(0, 0, 0)); T.fim = fim; T.volta = base.clone().add(V(-px*0.95, 0, -pz*0.95)); T.volta.x = lim(T.volta.x, -HX + 0.6, HX - 0.6); T.chega = fim.clone().add(V(-ux*0.62, 0, -uz*0.62)); T.u = [ux, uz];
@@ -90,14 +92,14 @@ export function criarDribles({ THREE, state, players, bs, HX, HZ, passar, chutar
     p.truque = T; p.passos = new Passos(p); p.anim.wPose = Math.max(p.anim.wPose, 0.8); p.dribbleT = D.dur; avisar(p, D); return true;
   }
   const q2 = (a, b, c, k) => [(1 - k)*(1 - k)*a.x + 2*k*(1 - k)*b.x + k*k*c.x, (1 - k)*(1 - k)*a.z + 2*k*(1 - k)*b.z + k*k*c.z], controle = (a, m, b) => ({ x: 2*m.x - (a.x + b.x)/2, z: 2*m.z - (a.z + b.z)/2 });
-  function acabar(p, natural){ const T = p.truque; if (!T) return; p.truque = null; p.dribbleT = 0; p.anim.pose = null; if (natural){ p.imune = 0.35; if (T.D.sai) p.dir = T.dir + T.D.sai*T.s; p.pique = 0.9; const f = V(Math.sin(p.dir), 0, Math.cos(p.dir)); bs.vel.set(p.vel.x*0.7 + f.x*3.2, 0, p.vel.z*0.7 + f.z*3.2); if (p.cond) p.cond.t = 0;      // sai do drible com um toque longo e arrancada
+  function acabar(p, natural){ const T = p.truque; if (!T) return; p.truque = null; p.ultimo = T; p.dribbleT = 0; p.anim.pose = null; if (natural){ p.imune = 0.35; if (T.D.sai) p.dir = T.dir + T.D.sai*T.s; p.pique = 0.9; const f = V(Math.sin(p.dir), 0, Math.cos(p.dir)); bs.vel.set(p.vel.x*0.7 + f.x*3.2, 0, p.vel.z*0.7 + f.z*3.2); if (p.cond) p.cond.t = 0;      // sai do drible com um toque longo e arrancada
       } }
   function mover(p, dt){                                       // velocidade do jogador durante o drible
     const T = p.truque, D = T.D; T.t += dt; const k = Math.min(1, T.t/D.dur), [fx, fz] = [Math.sin(T.dir), Math.cos(T.dir)], rx = Math.cos(T.dir), rz = -Math.sin(T.dir); p.dribbleT = 0.12;
     if (D.passa){ const kk = lim((k - 0.16)/0.84, 0, 1), e = kk*kk*(3 - 2*kk)*0.35 + kk*0.65, C1 = controle(T.ini, T.volta, T.chega), [x, z] = q2(T.ini, C1, T.chega, e); p.vel.set((x - p.pos.x)/Math.max(dt, 0.004), 0, (z - p.pos.z)/Math.max(dt, 0.004)); if (p.vel.length() > 9.5) p.vel.setLength(9.5); }
     else { const g = Math.max(0, Math.sin(PI*Math.min(1, k*1.05)))*1.5708, l = (D.lat || 0)*T.s/D.dur*g; const ac = Math.min(1, dt*8.5), alvoF = (D.fr || 0)*(0.75 + 0.5*k); p.vel.x += (fx*alvoF + rx*l - p.vel.x)*ac; p.vel.z += (fz*alvoF + rz*l - p.vel.z)*ac; }
     p.dir = T.dir;
-    if (T.m && !T.bateu && k > (D.passa ? 0.3 : 0.42)){ T.bateu = true; if (T.ok){ const lado = -Math.sign(D.lat || 1)*T.s; bater(T.m.q, rx*lado, rz*lado, !!D.passa || D.ar, D.passa === 'tunel'); } }      // finta que nao engana: o marcador continua de pe, mas a bola segue protegida
+    if (T.m && !T.bateu && k > (D.passa ? 0.3 : 0.42)){ T.bateu = true; if (T.ok){ const lado = -Math.sign(D.lat || 1)*T.s; bater(T.m.q, rx*lado, rz*lado, !!D.passa || D.ar, D.passa === 'tunel'); } else if (!D.semBola && T.m.q.stun <= 0 && T.m.q.pos.distanceTo(p.pos) < 1.9){ perdeu(p, T.m.q); return; } }      // finta que nao engana: o marcador fica com a bola
     if (k >= 1){ if (D.semBola){ acabar(p); return; } if (D.cavada){ acabar(p); const g = golDe(p), d = Math.hypot(p.pos.x, p.pos.z - g), chute = d < 13, tx = chute ? lim(-p.pos.x*0.1, -0.7, 0.7) : p.pos.x + fx*6, tz = chute ? g : p.pos.z + fz*6, D2 = Math.hypot(tx - bs.pos.x, tz - bs.pos.z), h = chute ? 2.9 : 2.4, vy = Math.sqrt(2*19.6*(h - 0.2)), tt = 2*vy/19.6*0.93; bs.owner = null; bs.lastTouch = p; p.cd = 0.4; p.imune = 0.35; bs.vel.set((tx - bs.pos.x)/tt, vy, (tz - bs.pos.z)/tt); bs.spin.set(0, 0, 0); return; } acabar(p, true); }
   }
   function bola(dt){                                           // posicao da bola enquanto o dono dribla
@@ -123,6 +125,6 @@ export function criarDribles({ THREE, state, players, bs, HX, HZ, passar, chutar
   // online: repete na tela de quem assiste o drible e a quebra do marcador que aconteceram na partida
   function espelhar(p, id, s, dir){ const D = POR[id]; if (!D || D.passe) return; p.passos = new Passos(p); p.anim.wPose = Math.max(p.anim.wPose, 0.8); p.truque = { D, s, t: 0, dir, espelho: true }; }
   function espelharBatido(q, l, d, caneta){ q.passos = new Passos(q); q.batido = { t: 0, d, l, caneta }; }
-  return { espelhar, espelharBatido, iniciar, escolher, mover, bola, posar, acabar, bater, marcador, POR,
+  return { passa, espelhar, espelharBatido, iniciar, escolher, mover, bola, posar, acabar, bater, marcador, POR,
     chao(p, lado, frente = null){ if (bs.owner !== p){ const d = p.pos.distanceTo(bs.pos), v = bs.vel; if (!bs.owner && d < 4 && v.length() > 4 && (p.pos.x - bs.pos.x)*v.x + (p.pos.z - bs.pos.z)*v.z > 0 && iniciar(p, 'cortaluz', lado)){ p.cd = 0.75; const m = marcador(p); if (m && m.d < 2.6) bater(m.q, -Math.cos(p.dir), Math.sin(p.dir), false); return true; } return false; } return iniciar(p, escolher(p, lado, frente), lado); } };
 }
