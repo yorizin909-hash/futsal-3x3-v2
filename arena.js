@@ -309,7 +309,7 @@ export function criarArena({ scene, renderer, quadra, leve }){
     uT.value += dt; tFesta = Math.max(0, tFesta - dt); const f = tFesta > 0;
     uViva.value += (viva - uViva.value)*Math.min(1, dt*1.4); const v = uViva.value; if (viva > 0 && !f) uLado.value = -1; fumo?.ver(v > 0.02);
     for (const b of bandeiroes){ b.eixo.visible = v > 0.02; b.m.scale.y = 0.05 + v*0.95; b.m.position.set(0, Math.sin(b.inc)*3.3*v, -Math.cos(b.inc)*3.3*v); }
-    fogos.forEach((l, i) => { l.intensity = viva2(v)*(26 + 10*Math.sin(uT.value*(13 + i*3)) + 7*Math.sin(uT.value*29 + i)); l.visible = l.intensity > 0.01; });      // luz apagada nao entra na conta de cada pixel
+    fogos.forEach((l, i) => { l.intensity = viva2(v)*(26 + 10*Math.sin(uT.value*(13 + i*3)) + 7*Math.sin(uT.value*29 + i)); l.visible = v > 0.02; });      // luz apagada nao entra na conta de cada pixel
     uFesta.value += ((f ? 1 : viva*0.62) - uFesta.value)*Math.min(1, dt*(f ? 8 : 2)); matLed.map = f ? tGol : tAds; matAnel.map = f ? tGol : tAnel;
     tAnel.offset.x = tAds.offset.x = (tAds.offset.x + dt*0.0065) % 1; tGol.offset.x = (tGol.offset.x + dt*0.3) % 1;
     if (confete.visible && (uQ.value += dt) > 5) confete.visible = false;

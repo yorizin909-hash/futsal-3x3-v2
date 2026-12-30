@@ -43,14 +43,15 @@ const tenisFutsal = (mat, cor) => emenda(mat, 'tenis2', s => { s.uniforms.uCor =
   vec3 sola = vec3(0.36, 0.17, 0.06), ent = vec3(0.9)*(0.94 + 0.06*step(0.5, fract(z*170.0))); diffuseColor.rgb = y < 0.0095 ? sola : y < 0.026 ? ent : mix(ent, cab, smoothstep(0.026, 0.0275, y)); if (y > 0.0155 && y < 0.0185) diffuseColor.rgb = uCor*0.8;`); });
 
 // ---------- uniforme ----------
-let texMalha = null, texPoros = null, baseLimpa = null;
+let texMalha = null, texPoros = null, baseLimpa = null, rascunho = null;
 function baseEmPe(){                                          // textura original em pe, sem o numero, o escudo e as marcas que vinham pintados
   if (baseLimpa) return baseLimpa; const n = texCorpo.image.width, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.scale(n/1024, n/1024); g.save(); g.translate(0, 1024); g.scale(1, -1); g.drawImage(texCorpo.image, 0, 0, 1024, 1024); g.restore();
   const k = n/1024, copia = (sx, sy, w, h, dx, dy) => g.drawImage(c, sx*k, sy*k, w*k, h*k, dx, dy, w, h); copia(478, 715, 50, 125, 535, 715); copia(478, 715, 20, 125, 580, 715); copia(238, 245, 40, 56, 198, 245); copia(362, 372, 46, 34, 360, 414); copia(900, 560, 44, 36, 900, 597); return baseLimpa = c;
 }
 const emTextura = (c) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
 function texturaCamisa(op){
-  const n = 3072, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), e = document.createElement('canvas'); e.width = e.height = n; const q = e.getContext('2d'); q.scale(n/1024, n/1024); pintarCamisa(q, baseEmPe(), op); g.translate(0, n); g.scale(1, -1); g.drawImage(e, 0, 0); return emTextura(c);
+  const n = 3072, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); if (!rascunho){ rascunho = document.createElement('canvas'); rascunho.width = rascunho.height = n; } const e = rascunho, q = e.getContext('2d'); q.save(); q.setTransform(n/1024, 0, 0, n/1024, 0, 0); pintarCamisa(q, baseEmPe(), op); q.restore(); g.translate(0, n); g.scale(1, -1); g.drawImage(e, 0, 0);
+  const t = emTextura(c); t.onUpdate = () => { t.onUpdate = null; c.width = c.height = 1; }; return t;      // ja esta na placa de video: devolve os 36 MB da tela de desenho
 }
 function decalqueCalcao({ time, numero, goleiro, semMarcas }){              // numero em uma coxa e patrocinador na outra, projetados de frente
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), base = goleiro ? '#1f2937' : time.c2, tinta = contraste(base), x = v => (v + 0.3)/0.6*1024, y = v => 1024 - (v - 0.45)/0.6*1024;
