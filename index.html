@@ -182,6 +182,11 @@
 <link rel="preload" as="fetch" crossorigin href="./assets/torcedor.glb">
 <link rel="preload" as="fetch" crossorigin href="./assets/bola.glb">
 <link rel="preload" as="fetch" crossorigin href="./assets/fonte.woff2">
+<script>
+// se algo impedir a abertura (sem WebGL, internet que caiu no meio), avisa em vez de ficar parado na tela de carregamento
+(() => { let foi = false; const falha = e => { const a = document.getElementById('abertura'); if (foi || !a.classList.contains('on') || window.jogoPronto) return; if (e.type === 'error' && !(e.error || e.target?.tagName === 'SCRIPT')) return; foi = true; const c = document.createElement('canvas'), tem = !!c.getContext('webgl2'); document.getElementById('abTexto').textContent = tem ? 'Não consegui carregar o jogo' : 'Este navegador está sem aceleração de vídeo (WebGL). Ative nas configurações dele ou use outro.'; const b = document.getElementById('tentarDeNovo'); b.style.display = 'block'; b.onclick = () => location.reload(); };
+  addEventListener('error', falha, true); addEventListener('unhandledrejection', falha); })();
+</script>
 <script type="module">
 import * as THREE from 'three';
 import { carregarAnimacoes, animacoesProntas, criarModelo, Animador, texturaCorpo } from './animacoes.js';
@@ -234,6 +239,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.5;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());      // a placa de video reiniciou: recarrega, porque as texturas se perderam
 
 // fila do que a visita precisa repetir na tela dela
 const fila = [], fotos = [], ev = (...a) => { if (state.online === 'dono' && state.mode === 'solo') fila.push(a); };
@@ -626,7 +632,7 @@ function botThink(p, dt){
     p.pensaT = (p.pensaT || 0) - dt; if (p.pensaT <= 0){ p.pensaT = 0.35 + Math.random()*0.3; const o = equipe.passeBom(p); let ap = 9; for (const q of players) if (q.team === foe) ap = Math.min(ap, q.pos.distanceTo(p.pos)); if (o && livre(p) && dGoal > 6 && o.n > (ap < 2.4 ? 2.1 : 3.4) && Math.random() < (ap < 2.4 ? 0.6 : 0.4)) pass(p, o.q); } let pd = 1e9;
     for (const q of players) if (q.team === foe) pd = Math.min(pd, q.pos.distanceTo(p.pos));
     const mir = Math.atan2(p.mira - p.pos.x, foeGoal - p.pos.z), dif = Math.abs(Math.atan2(Math.sin(mir - p.dir), Math.cos(mir - p.dir))); if (dGoal < 10.5 && p.cd <= 0 && (dif < 0.28 || dGoal < 5.5)){ if (livre(p)) p.dir = mir; kick(p, 14 + Math.random()*6); }
-    else if (pd < 2.2 && p.cd <= 0 && Math.random() < 0.05) pass(p);
+    else if (pd < 2.2 && p.cd <= 0 && Math.random() < 0.05*dt*60) pass(p);
     else if (pd < 2.4 && Math.random() < 0.02*dt*60){ if (Math.random() < 0.16) truques.iniciar(p, ['chapeu', 'lambreta', 'somer', 'elasticoar', 'chapeucostas'][Math.random()*5 | 0]); else dribble(p); }
   } else if (p.idx === 0){
     defender(p); fecharAngulo(p); if (p.lockT > 0) return;
@@ -639,7 +645,7 @@ function botThink(p, dt){
     if (o.pressao && bs.owner && !arb.ativo && p.pos.distanceTo(bs.owner.pos) < 2.4 && p.cd <= 0 && Math.random() < (Math.cos(p.dir - bs.owner.dir) > 0.5 ? 0.0025 : 0.01)*dt*60) slide(p);   // bot evita dar carrinho por trás
   }
   const dx = target.x - p.pos.x, dz = target.z - p.pos.z, l = Math.hypot(dx, dz), sp = Math.min(veloc, 1.4 + l*3.2)*(1 + 0.07*jogo.time(p));
-  if (l > 0.35){ const k = Math.min(1, dt*6); p.vel.x += (dx/l*sp - p.vel.x)*k; p.vel.z += (dz/l*sp - p.vel.z)*k; } else p.vel.multiplyScalar(0.82);
+  if (l > 0.35){ const k = Math.min(1, dt*6); p.vel.x += (dx/l*sp - p.vel.x)*k; p.vel.z += (dz/l*sp - p.vel.z)*k; } else p.vel.multiplyScalar(Math.pow(0.82, dt*60));
   if (p.idx === 0 && l > 0.6 && p.anim.atual?.nome === 'golOrienta') p.anim.parar();
 }
 
@@ -760,7 +766,7 @@ async function carregar(){
     mostrarCarga(0); const [malhas] = await Promise.all([carregarBolaETorcida(), carregarAnimacoes(mostrarCarga)]); malhasGente = malhas; tela.abertura(0.78, 'Enchendo a arquibancada'); await folga(40);
     if (!arena.temGente){ arena.povoar(malhas, texturaCorpo()); arena.temGente = true; } tela.abertura(0.84, 'Acendendo os sinalizadores'); await folga(40);
     if (!exterior) exterior = criarExterior({ scene, renderer, comReflexo: visual.comReflexo, texCorpo: texturaCorpo(), malhas }); arb.criar(); arb.ver(false); buildMenuStage(); arena.setTimes(state.teamA, state.teamB); tela.abertura(0.9, 'Ajustando as luzes'); await folga(40);
-    medirLuz(); await folga(20); tela.abertura(0.95, 'Últimos retoques'); await noMaximo(prepararJogo(), 9000); tela.abertura(1, 'Tudo pronto'); state.pronto = true; await folga(400); tela.pronto();
+    medirLuz(); await folga(20); tela.abertura(0.95, 'Últimos retoques'); await noMaximo(prepararJogo(), 9000); tela.abertura(1, 'Tudo pronto'); state.pronto = window.jogoPronto = true; await folga(400); tela.pronto();
   } catch (e){ console.error(e); tela.falhou(carregar); }
 }
 const cargaInicial = carregar();
@@ -778,11 +784,17 @@ function painelFalta(f){
   tela.faltas(f.faltas);
 }
 // apito final: com empate, quem manda e o placar dos penaltis
-function encerrar(){ const [a, b] = state.pen || [state.scoreA, state.scoreB], l = a > b ? 0 : 1; ev('x', state.pen); som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = a === b ? 2.4 : 5.5; state.paused = true; if (a !== b) festa.iniciar({ autor: players.filter(p => p.team === l && !(p.fora > 0)).sort((x, y) => (y.gols || 0) - (x.gols || 0))[0], lado: l, nivel: Math.abs(a - b) <= 1 ? 3 : 2, final: true }); const meu = players[state.myId].team ? b - a : a - b; say(meu > 0 ? 'VITÓRIA!' : meu < 0 ? 'DERROTA' : 'EMPATE', 6); }
+function encerrar(){ arb.cancelar(); painelFalta(null); const [a, b] = state.pen || [state.scoreA, state.scoreB], l = a > b ? 0 : 1; ev('x', state.pen); som.efeito('apitoFim', 1); som.reage('aplauso', 1); state.fimT = a === b ? 2.4 : 5.5; state.paused = true; if (a !== b) festa.iniciar({ autor: players.filter(p => p.team === l && !(p.fora > 0)).sort((x, y) => (y.gols || 0) - (x.gols || 0))[0], lado: l, nivel: Math.abs(a - b) <= 1 ? 3 : 2, final: true }); const meu = players[state.myId].team ? b - a : a - b; say(meu > 0 ? 'VITÓRIA!' : meu < 0 ? 'DERROTA' : 'EMPATE', 6); }
 let relogioAntes = '', forcaAntes = -1; const barraForca = document.querySelector('#power i');
-function loop(){
-  requestAnimationFrame(loop);
-  const real = clockT.getDelta(); let dt = Math.min(real, 0.05); if (lento > 0 && !state.menuDribles){ lento -= dt; dt *= 0.38; } mixar(dt); if (state.mode === 'carregando' || !state.pronto) return; crowdT += dt; tela.fps(real);
+// no online o jogo nao pode parar quando alguem troca de aba: o navegador congela os quadros, entao um relogio a parte segura o ritmo
+let relogioFundo = null; const segurar = () => {
+  if (relogioFundo){ relogioFundo.terminate(); relogioFundo = null; } if (!document.hidden || !state.online || state.mode !== 'solo') return;
+  try { const u = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'])); relogioFundo = new Worker(u); URL.revokeObjectURL(u); relogioFundo.onmessage = () => { if (!document.hidden || !state.online){ relogioFundo?.terminate(); relogioFundo = null; return; } passar(); }; } catch {}
+}; document.addEventListener('visibilitychange', segurar);
+function loop(){ requestAnimationFrame(loop); passar(); }
+function passar(){
+  const real = clockT.getDelta(); let dt = Math.min(real, 0.05); if (lento > 0 && !state.menuDribles){ lento -= dt; dt *= 0.38; } const passos = dt > 0.03 ? 2 : 1; mixar(dt);      // computador lento: a conta do jogo anda em passos menores, para a bola nao atravessar o goleiro
+  if (state.mode === 'carregando' || !state.pronto) return; crowdT += dt; tela.fps(real);
   if (!state.menuDribles) arena.atualizar(dt);
   if (state.mode === 'menu'){
     menuT += dt; menuStage.visible = true; ball.visible = false; bolaVista.visible = false; ballShadow.visible = false;
@@ -791,11 +803,10 @@ function loop(){
   }
   menuStage.visible = false; ball.visible = true; bolaVista.visible = true; ballShadow.visible = true; for (const p of players) p.obj.visible = true;
   if (state.online === 'visita'){ assistir(dt); if (state.mode !== 'solo') return; penais.assistir(dt); }
-  else if (penais.on){ if (!state.menuDribles) penais.atualizar(dt); }
+  else if (penais.on){ if (!state.menuDribles) for (let i = 0; i < passos && penais.on; i++) penais.atualizar(dt/passos); }
   else if (!state.paused && !state.menuDribles){
     if (state.mode === 'solo'){
-      for (const p of players) updatePlayer(p, dt, p === players[state.myId] || !!p.entrada); stepBall(dt);
-      state.timeLeft -= dt; mostraRelogio();
+      for (let i = 0; i < passos && !state.paused; i++){ for (const p of players) updatePlayer(p, dt/passos, p === players[state.myId] || !!p.entrada); stepBall(dt/passos); state.timeLeft -= dt/passos; } mostraRelogio();
       if (state.timeLeft <= 0 && !state.paused && jogo.on && jogo.op.mata && !state.ouro && state.scoreA === state.scoreB){ state.ouro = true; state.timeLeft = 60; som.efeito('apito', 1); say('GOL DE OURO!', 2.2); jogoRecado('Prorrogação', 'Quem marcar primeiro vence. Se ninguém marcar, vai para os pênaltis.'); }
       if (state.timeLeft <= 0 && !state.paused){ state.timeLeft = 0; mostraRelogio(); if (state.scoreA === state.scoreB && (!jogo.on || jogo.op.mata)) penais.iniciar(); else encerrar(); }
     } else { for (const p of players) updatePlayer(p, dt, false); stepBall(dt); }
@@ -811,7 +822,7 @@ function loop(){
   updateCamera(state.menuDribles ? 0 : dt); if (state.online === 'dono') transmitir(dt);
   bolaVista.position.set(bs.pos.x, bs.pos.y - (R - RB), bs.pos.z); bolaVista.quaternion.copy(ball.quaternion);
   ballShadow.position.set(bs.pos.x, 0.015, bs.pos.z); ballShadow.scale.setScalar(Math.max(0.4, 1.2 - bs.pos.y*0.35));
-  drawBoardIfChanged();
+  if (document.hidden) return; drawBoardIfChanged();
   visual.desenhar();
 }
 let lastBoard = '';
@@ -850,7 +861,7 @@ async function iniciarPartida(op){
     await quadro(0.84, 'Chamando os times'); await ensaiar(quadro); if (eu !== partida) return;
     if (op.online){ tela.progressoEntrada(0.95, 'Esperando os outros jogadores'); await esperarTodos(); if (eu !== partida) return; }
     tela.progressoEntrada(1, 'Bola no centro'); const falta = 2600 - (performance.now() - t0); await folga(Math.max(250, falta)); if (eu !== partida) return;
-    document.body.classList.add('cinema', 'playing'); state.paused = true; state.mode = 'solo'; clockT.getDelta(); cenas.abrir(); nomeCam(); tela.fecharEntrada(); if (C) jogo.iniciar(C);
+    document.body.classList.add('cinema', 'playing'); state.paused = true; state.mode = 'solo'; clockT.getDelta(); cenas.abrir(); segurar(); nomeCam(); tela.fecharEntrada(); if (C) jogo.iniciar(C);
   } catch (e){ if (e !== 0){ console.error(e); sairDaPartida(); op.carreira ? carreiraTela.abrir() : tela.menu(); } }
 }
 function sairDaPartida(){
@@ -874,7 +885,8 @@ const carreiraTela = criarTelaCarreira({ tela, LIGAS, som, criar: criarCarreira,
 const n2 = v => Math.round(v*100)/100; let tEnvio = 0, relogioRede = 0, prontos = new Set(), liberar = null, dorPonto = null;
 const rede = criarRede({
   sala: s => { if (state.mode === 'menu') tela.sala(s); }, erro: (m, s) => tela.erro(m, s), comecar: m => { prontos = new Set(); iniciarPartida({ liga: m.liga, a: m.a, b: m.b, online: { papel: m.dono ? 'dono' : 'visita', eu: m.eu, gente: m.gente } }); },
-  vai: () => liberar?.(), pronto: m => { prontos.add(m.vaga); dorPonto?.(); }, foto: m => { if (state.online === 'visita'){ liberar?.(); if (fotos.length > 40) fotos.splice(0, 20); m.em = performance.now(); fotos.push(m); } },
+  vai: () => liberar?.(), pronto: m => { prontos.add(m.vaga); dorPonto?.(); }, foto: m => { if (state.online === 'visita'){ liberar?.(); if (fotos.length > 40){ const vai = fotos.splice(0, 20).filter(f => !f.lida).flatMap(f => f.e).filter(e => 'xwcprf'.includes(e[0])); fotos[0].e.unshift(...vai); }      // atrasou demais: pula o caminho, mas nunca o apito final ou os penaltis
+    m.em = performance.now(); fotos.push(m); } },
   comando(m){ const p = players[m.vaga], I = p?.entrada; if (!I) return; const c = v => Math.max(-1, Math.min(1, +v || 0)); I.x = c(m.x); I.z = c(m.z); const l = Math.hypot(I.x, I.z); if (l > 1){ I.x /= l; I.z /= l; } I.sprint = !!m.s; I.charging = !!m.c; if (m.k){ I.kick = true; I.charge = Math.max(0, Math.min(1, +m.f || 0)); } I.alvo = Array.isArray(m.a) && m.a.length === 2 && m.a.every(Number.isFinite) ? [Math.max(-1.7, Math.min(1.7, m.a[0])), Math.max(0.12, Math.min(2.2, m.a[1]))] : null; if (m.p) I.pass = true; if (m.l) I.slide = true; if (m.d) I.drib = true; if (typeof m.o === 'string' && DRIBLES.some(d => d.id === m.o)) I.pedido = m.o; },
   saiu(m){ const p = players[m.vaga]; if (p){ p.entrada = null; p.humano = false; say(p.name + ' saiu', 1.4); } prontos.add(m.vaga); dorPonto?.(); },
   voltar(){ if (state.online){ sairDaPartida(); document.getElementById('fim').classList.remove('on'); tela.menu(); } }, fechou(){ if (state.online) sairDaPartida(); tela.deixar('A sala foi fechada.', true); }, caiu(){ if (state.online) sairDaPartida(); tela.deixar('A conexão caiu.', true); }
@@ -901,6 +913,7 @@ function assistir(dt){
   readMove(); if (input.charging) input.charge = Math.min(1, input.charge + dt*(penais.mira ? 0.95 : 1.4)); tComando += dt; if (tComando > 0.05 || input.pass || input.kick || input.slide || input.drib || input.pedido){ tComando = 0; rede.manda({ t: 'in', x: n2(input.x), z: n2(input.z), s: input.sprint ? 1 : 0, c: input.charging ? 1 : 0, k: input.kick ? 1 : 0, f: n2(input.charge), p: input.pass ? 1 : 0, l: input.slide ? 1 : 0, d: input.drib ? 1 : 0, o: input.pedido, ...(penais.mira ? { a: penais.mira.map(n2) } : {}) }); if (input.kick) input.charge = 0; input.pass = input.kick = input.slide = input.drib = false; input.pedido = null; }
   if (!fotos.length) return; const fim = fotos[fotos.length - 1].h, alvo = fim - 0.11; if (agoraRede === null || Math.abs(alvo - agoraRede) > 0.6) agoraRede = alvo; else agoraRede += dt*(1 + Math.max(-0.12, Math.min(0.12, (alvo - agoraRede)*1.2)));      // assiste 110 ms atras, para sempre ter duas fotos
   while (fotos.length > 1 && fotos[0].h <= agoraRede){ const f = fotos[0]; if (!f.lida){ f.lida = true; for (const [k, ...a] of f.e) EVENTO[k]?.(...a); state.scoreA = f.s[0]; state.scoreB = f.s[1]; state.timeLeft = f.s[2]; if (!festa.ativa && !cenas.ativa) state.paused = !!f.z; refreshHud(); mostraRelogio(); } if (fotos[1].h <= agoraRede) fotos.shift(); else break; }
+  if (cenas.ativa && !fotos[0].c && fotos[0].lida) cenas.pular();      // entrou depois: alcanca a partida que ja comecou
   const A = fotos[0], B = fotos[1] || A, k = B.h > A.h ? Math.max(0, Math.min(1, (agoraRede - A.h)/(B.h - A.h))) : 1, mix = (a, b) => a + (b - a)*k; if (cenas.ativa || festa.ativa) return; const longe = Math.hypot(B.b[0] - A.b[0], B.b[2] - A.b[2]) > 4;
   bs.pos.set(...(longe ? B.b : [mix(A.b[0], B.b[0]), mix(A.b[1], B.b[1]), mix(A.b[2], B.b[2])]).slice(0, 3)); bs.vel.set(A.b[3], A.b[4], A.b[5]); bs.owner = players[A.o] || null; rodar(dt);
   players.forEach((p, i) => { const a = A.p[i], b = B.p[i], pulo = Math.hypot(b[0] - a[0], b[1] - a[1]) > 2.5, dd = Math.atan2(Math.sin(b[2] - a[2]), Math.cos(b[2] - a[2])); p.pos.set(pulo ? b[0] : mix(a[0], b[0]), 0, pulo ? b[1] : mix(a[1], b[1])); p.dir = a[2] + dd*k; p.vel.set(mix(a[3], b[3]), 0, mix(a[4], b[4])); const m = a[5]; p.stun = m & 1 ? 0.1 : 0; p.slideT = m & 2 ? 0.1 : 0; p.fora = m & 4 ? 1 : 0; p.saveT = m & 8 ? 0.1 : 0; if (p.truque && ((p.truque.t += dt) > p.truque.D.dur || (p.truque.t > 0.25 && !(m & 16)))){ p.truque = null; p.anim.pose = null; } p.obj.position.copy(p.pos); p.obj.rotation.y = p.dir; postura(p, dt); animatePlayer(p, dt); });

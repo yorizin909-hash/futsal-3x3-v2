@@ -7,7 +7,7 @@ export function criarRede(ao){
     if (ws?.readyState === 1){ manda(primeira); return; } pede = primeira; if (ws?.readyState === 0) return;
     try { ws = new WebSocket(url()); } catch { return ao.erro('Não consegui falar com o servidor.'); } const este = ws; let abriu = false;
     ws.onopen = () => { abriu = true; if (pede) manda(pede); pede = null; };
-    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (este === ws) ({ sala: ao.sala, erro: x => ao.erro(x.msg, x.senha), comecar: ao.comecar, vai: ao.vai, q: ao.foto, in: ao.comando, pronto: ao.pronto, saiu: ao.saiu, voltar: ao.voltar, fechou: ao.fechou })[m.t]?.(m); };
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (este === ws && m) try { ({ sala: ao.sala, erro: x => ao.erro(x.msg, x.senha), comecar: ao.comecar, vai: ao.vai, q: ao.foto, in: ao.comando, pronto: ao.pronto, saiu: ao.saiu, voltar: ao.voltar, fechou: ao.fechou })[m.t]?.(m); } catch (x){ console.error(x); } };
     ws.onclose = () => { if (este !== ws) return; ws = null; abriu ? ao.caiu() : ao.erro('Não consegui falar com o servidor.'); };
   }
   return {
