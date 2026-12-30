@@ -73,6 +73,8 @@ export function criarInterface({ som, LIGAS, escudo, marca, jogar, sair, qualida
 
   // ---------- entrada na partida, com a cara de cada liga ----------
   function entrada(liga, A, B){
+    config(false); menuDribles(false); for (const t of document.querySelectorAll('.tela.on')) if (t.id !== 'abertura') t.classList.remove('on');      // menu, sala, amigos: nada pode ficar na frente da quadra
+    document.activeElement?.blur();
     const L = LIGAS[liga], e = $('entrada'); e.classList.remove('lpf', 'lbf', 'lfspf'); e.classList.add(liga); e.querySelector('.liga img').src = 'assets/' + liga + '.webp'; e.querySelector('.arte img').src = 'assets/' + liga + '_g.webp'; e.querySelector('.liga h1').textContent = L.sigla; e.querySelector('.liga p').textContent = L.nome;
     e.querySelector('.jogo').replaceChildren(...[A, null, B].map(t => { if (!t) return cria('span', 'x'); const d = cria('div'); d.append(brasao(t, 512), cria('b', t.name), cria('small', t.country)); return d; }));
     const m = L.marcas[Math.random()*L.marcas.length | 0], c = cria('canvas'); c.width = 620; c.height = 140; const g = c.getContext('2d'); g.fillStyle = m.fundo; g.fillRect(0, 0, 620, 140); marca(g, m, 310, 70, 540, 92); $('oferece').replaceChildren(cria('small', 'Oferecimento'), c); progressoEntrada(0, 'Preparando a quadra'); mostra('entrada', true);
