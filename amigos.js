@@ -1,5 +1,5 @@
 // Amigos: cada pessoa tem um codigo que sai de uma chave secreta guardada no navegador. A lista fica com cada um; o servidor so apresenta quem esta online.
-import { enderecoWs } from './rede.js';
+import { conectar as tomada } from './rede.js';
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', TAM = 10, MAX = 100;
 const $ = id => document.getElementById(id), cria = (tag, texto, classe) => { const e = document.createElement(tag); if (texto != null) e.textContent = texto; if (classe) e.className = classe; return e; };
 const limpa = t => String(t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''), valido = c => typeof c === 'string' && c.length === TAM && [...c].every(x => LETRAS.includes(x)), bonito = c => c.slice(0, 5) + '-' + c.slice(5), curto = n => String(n ?? '').slice(0, 12);
@@ -22,7 +22,7 @@ export function criarAmigos({ nome, sala, chamarParaSala, entrar, abrir }){
     convidado(m){ const a = D.amigos.find(x => x.c === m.de); diz(m.ok ? `Convite enviado para ${a?.nome || 'seu amigo'}.` : 'Não deu para enviar o convite agora.', !m.ok); }
   };
   function conectar(){
-    if (ws || !ligado) return; clearTimeout(volta); let este; try { este = ws = new WebSocket(enderecoWs()); } catch { return; }
+    if (ws || !ligado) return; clearTimeout(volta); let este; try { este = ws = tomada(() => $('amigosTela').classList.contains('on') || convite ? 4000 : D.amigos.length || D.enviados.length ? 15000 : 30000); } catch { return; }
     este.onopen = () => { estado = agora(); nomeEnv = nome(); manda({ t: 'ola', chave: D.chave, nome: nomeEnv, amigos: so(D.amigos), enviados: so(D.enviados), estado }); pinta(); };
     este.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (este === ws && m && Object.hasOwn(CHEGA, m.t)) CHEGA[m.t](m); };
     este.onclose = () => { if (este !== ws) return; ws = null; online.clear(); pinta(); if (ligado) volta = setTimeout(conectar, espera); espera = Math.min(60000, espera*2); };

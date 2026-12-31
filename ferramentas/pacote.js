@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..'), saida = process.argv[2];
 if (!saida || fs.existsSync(saida)){ console.error('informe uma pasta de saida que ainda nao exista'); process.exit(1); }
 let n = 0, total = 0; const copia = r => { const a = path.join(raiz, r), b = path.join(saida, r); if (fs.statSync(a).isDirectory()) return fs.readdirSync(a).forEach(f => copia(path.join(r, f))); fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); n++; total += fs.statSync(b).size; };
-[...fs.readdirSync(raiz).filter(f => /\.(js|css|html)$/.test(f)), 'package.json', 'package-lock.json', 'lib', 'assets', 'node_modules/ws'].forEach(copia);
+[...fs.readdirSync(raiz).filter(f => /\.(js|css|html|php)$/.test(f)), 'package.json', 'package-lock.json', 'lib', 'assets', 'node_modules/ws'].forEach(copia);
 fs.writeFileSync(path.join(saida, '.htaccess'), `# Street Futsal: tipos de arquivo, compressao e atualizacao
 DirectoryIndex index.html
 <IfModule mod_mime.c>
@@ -26,7 +26,7 @@ DirectoryIndex index.html
 </IfModule>
 # a parte do servidor online nao aparece para os visitantes
 <IfModule mod_alias.c>
-  RedirectMatch 404 "/(server\\.js|package(-lock)?\\.json|node_modules(/.*)?)$"
+  RedirectMatch 404 "/(server\\.js|package(-lock)?\\.json|node_modules(/.*)?|online_dados(/.*)?)$"
 </IfModule>
 `);
 console.log(`${n + 1} arquivos, ${(total/1e6).toFixed(1)} MB em ${saida}`);
